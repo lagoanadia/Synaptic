@@ -85,6 +85,8 @@ html.dark {
   --color-gold-soft: #35301f;
   --color-rose-soft: #382a2e;
   --color-forest-soft: #1f2e27;
+  /* The whiteboard's default dark ink, light so it shows on a dark board. */
+  --board-ink: #e6e6e3;
 }
 /* White surfaces become the dark card colour; solid "ink" buttons turn
    light, so their white text turns dark. */

@@ -4,7 +4,7 @@ import { useT } from "@/app/LangProvider";
 import { useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import Image from "@tiptap/extension-image";
-import { BOARD_COLORS, colorOf, type Color, type Fill, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
+import { BOARD_COLORS, colorOf, paintOf, type Color, type Fill, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
 import { saveBoard } from "@/app/pursuits/[id]/boards";
 
 type Tool = "select" | "pen" | "line" | "arrow" | "rect" | "ellipse" | "text";
@@ -231,7 +231,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           onClick={() => setDone(false)}
           className="block h-auto w-full cursor-pointer"
           style={{ maxWidth: w, maxHeight: Math.max(BOARD_H, h) }}
-          dangerouslySetInnerHTML={{ __html: shapes.map((x) => shapeSvg(x, shapes)).join("") }}
+          dangerouslySetInnerHTML={{ __html: shapes.map((x) => shapeSvg(x, shapes, true)).join("") }}
         />
       </div>
     );
@@ -256,7 +256,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
         <span className="mx-1 h-5 w-px bg-border-subtle" />
         <span className="relative">
           <button type="button" title={t("Color")} aria-label={t("Color")} aria-expanded={palette} onClick={() => setPalette((o) => !o)} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
-            <span className="size-5 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.15)]" style={{ background: colorOf(color) }} />
+            <span className="size-5 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.15)]" style={{ background: paintOf(color) }} />
           </button>
           {palette && (
             <span className="absolute top-full left-0 z-20 mt-1.5 flex items-center gap-1.5 rounded-xl border border-border-subtle bg-white p-2 shadow-lg">
@@ -270,14 +270,14 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
                     setPalette(false);
                   }}
                   className={`size-6 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.12)] ${colorOf(c) === colorOf(color) ? "ring-2 ring-ink ring-offset-2" : ""}`}
-                  style={{ background: colorOf(c) }}
+                  style={{ background: paintOf(c) }}
                 />
               ))}
             </span>
           )}
         </span>
         <button type="button" title={t("Relleno")} aria-label={t("Relleno")} onClick={pickFill} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
-          <span className="size-[18px] rounded-[5px] border-2" style={{ borderColor: colorOf(color), background: fill === "solid" ? colorOf(color) : fill === "soft" ? `${colorOf(color)}2e` : "transparent" }} />
+          <span className="size-[18px] rounded-[5px] border-2" style={{ borderColor: paintOf(color), background: fill === "solid" ? paintOf(color) : fill === "soft" ? `color-mix(in srgb, ${paintOf(color)} 18%, transparent)` : "transparent" }} />
         </button>
         <span className="mx-1 h-5 w-px bg-border-subtle" />
         <button type="button" title={t("Deshacer")} aria-label={t("Deshacer")} disabled={!shapes.length} onClick={() => commit(shapes.slice(0, -1))} className="grid size-8 place-items-center rounded-lg text-ink-muted hover:text-ink disabled:opacity-30">
@@ -463,7 +463,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           }
           setDraft(null);
         }}
-        dangerouslySetInnerHTML={{ __html: all.map((sh) => shapeSvg(sh, all)).join("") }}
+        dangerouslySetInnerHTML={{ __html: all.map((sh) => shapeSvg(sh, all, true)).join("") }}
       />
       {snapBox && (
         <span
@@ -599,7 +599,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
             textAlign: typing.mid ? "center" : undefined,
             lineHeight: 1,
             fontFamily: "Inter, system-ui, sans-serif",
-            color: colorOf(typing.c),
+            color: paintOf(typing.c),
             width: `${Math.max(4, typing.value.length + 2)}ch`,
             maxWidth: `calc(100% - ${px(typing.x)})`,
           }}

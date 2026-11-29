@@ -17,6 +17,13 @@ type Pt = [number, number];
 // A colour: one of BOARD_COLORS (by index) or any "#rrggbb" picked freely.
 export type Color = number | string;
 export const colorOf = (c: Color): string => (typeof c === "string" ? c : (BOARD_COLORS[c] ?? BOARD_COLORS[0]));
+// The default dark ink would vanish on a dark board, so on screen it follows
+// --board-ink (light in dark mode). Other colours stay as they are. Printed
+// and exported pictures (themed = false) always get the plain colour.
+export const paintOf = (c: Color, themed = true): string => {
+  const col = colorOf(c);
+  return themed && col.toLowerCase() === BOARD_COLORS[0] ? `var(--board-ink, ${BOARD_COLORS[0]})` : col;
+};
 export type Arrow = "end" | "both";
 export type Fill = "soft" | "solid";
 // Lines can curve (`bend`: how far the middle is pulled sideways), carry
@@ -178,8 +185,8 @@ function arrowHead(tip: Pt, from: Pt, fill: string): string {
 }
 
 // One shape as SVG markup (`all`: the board, for attached line ends).
-export function shapeSvg(s: Shape, all: Shape[] = []): string {
-  const col = colorOf(s.c);
+export function shapeSvg(s: Shape, all: Shape[] = [], themed = false): string {
+  const col = paintOf(s.c, themed);
   const stroke = `stroke="${col}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
   switch (s.t) {
     case "pen":
