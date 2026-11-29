@@ -17,6 +17,7 @@ import { CodeHighlight } from "./codeHighlight";
 import { OrderedList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { ImageWithBoards } from "./Whiteboard";
+import { TEXT_COLORS, TextColor } from "./textColor";
 import { Column, Columns, convertBlock, setColumns, unsetColumns, type BlockKind } from "./columns";
 import { Placeholder } from "@tiptap/extensions";
 import { PdfCard, pdfTitle } from "./pdfCard";
@@ -169,6 +170,7 @@ export function RichEditor({
   onAsk,
   onCard,
   onMap,
+  onRewrite,
   terms = [],
   onBoard,
   onMindMap,
@@ -192,6 +194,8 @@ export function RichEditor({
   onCard?: (text: string) => Promise<{ error: string | null }>;
   // "Añadir al mapa" on a selection; returns the new concept's link.
   onMap?: (text: string) => Promise<{ error: string | null; href?: string }>;
+  // The AI rewrites the selected text (better, corrected, shorter, simpler).
+  onRewrite?: (text: string, mode: RewriteMode) => Promise<{ error: string | null; text?: string }>;
   // Words that name a concept on a map: underlined, with a card on hover.
   terms?: TermHint[];
   // "/ Pizarra": makes a board and returns its image URL.
@@ -276,6 +280,7 @@ export function RichEditor({
       Indentation,
       Columns,
       Column,
+      TextColor,
       Placeholder.configure({ placeholder }),
       KeyTerms,
       BlockMoves,
@@ -382,12 +387,15 @@ export function RichEditor({
     const table = (at instanceof HTMLElement ? at : at.parentElement)?.closest("table");
     if (table && e.isActive("table")) {
       const r = (table.parentElement ?? table).getBoundingClientRect();
-      setTbl({ top: r.top - box.top - 30, left: r.left - box.left, header: !!table.querySelector("tr:first-child th") });
+      // Under the table: above it, it covered the toolbar.
+      setTbl({ top: r.bottom - box.top + 6, left: r.left - box.left, header: !!table.querySelector("tr:first-child th") });
     } else setTbl(null);
     if (!empty) {
       const text = e.state.doc.textBetween(from, to, " ").trim();
       const a = e.view.coordsAtPos(from);
-      setSel(text ? { text, top: a.top - box.top, left: Math.max(0, a.left - box.left) } : null);
+      const z = e.view.coordsAtPos(to);
+      // Under the selection (never over the toolbar above it).
+      setSel(text ? { text, top: Math.max(a.bottom, z.bottom) - box.top, left: Math.max(0, Math.min(a.left - box.left, box.width - 260)) } : null);
       setSlash(null);
       return;
     }
@@ -478,16 +486,16 @@ export function RichEditor({
               }} />}
           </div>
         )}
-        {tbl && (
-          <div className="absolute z-10 flex items-center gap-0.5 rounded-lg bg-white p-0.5 text-xs text-ink-muted shadow-[0_0_0_1px_rgba(15,15,15,.06),0_4px_12px_rgba(15,15,15,.08)]" style={{ top: tbl.top, left: tbl.left }} onMouseDown={(e) => e.preventDefault()}>
-            <Btn on={tbl.header} onClick={() => editor.chain().focus().toggleHeaderRow().run()} title={t("Primera fila como cabecera")}>{t("Cabecera")}</Btn>
-            <Btn onClick={() => editor.chain().focus().addRowAfter().run()} title={t("Añadir fila")}>{t("+fila")}</Btn>
-            <Btn onClick={() => editor.chain().focus().addColumnAfter().run()} title={t("Añadir columna")}>{t("+col")}</Btn>
-            <Btn onClick={() => editor.chain().focus().deleteRow().run()} title={t("Eliminar fila")}>{t("−fila")}</Btn>
-            <Btn onClick={() => editor.chain().focus().deleteColumn().run()} title={t("Eliminar columna")}>{t("−col")}</Btn>
-            <Btn onClick={() => editor.chain().focus().deleteTable().run()} title={t("Eliminar tabla")}><TrashIcon size={13} /></Btn>
-          </div>
-        )}
+        {tbl && <TableBar top={tbl.top} left={tbl.left}>{<>
+            <Btn on={tbl.header} onClick={() => editor.chain().focus().toggleHeaderRow().run()} title={t("Primera fila como cabecera")}>{tIcon("M4 5h16v4H4z|M4 9v10h16V9|M12 9v10")}</Btn>
+            <span className="mx-0.5 h-4 w-px bg-border-subtle" />
+            <Btn onClick={() => editor.chain().focus().addRowAfter().run()} title={t("Añadir fila")}>{tIcon("M4 5h16v8H4z|M4 9h16|M12 16v5|M9.5 18.5h5")}</Btn>
+            <Btn onClick={() => editor.chain().focus().addColumnAfter().run()} title={t("Añadir columna")}>{tIcon("M4 4h9v16H4z|M8.5 4v16|M18.5 9.5v5|M16 12h5")}</Btn>
+            <Btn onClick={() => editor.chain().focus().deleteRow().run()} title={t("Eliminar fila")}>{tIcon("M4 5h16v8H4z|M4 9h16|M9.5 18.5h5")}</Btn>
+            <Btn onClick={() => editor.chain().focus().deleteColumn().run()} title={t("Eliminar columna")}>{tIcon("M4 4h9v16H4z|M8.5 4v16|M16 12h5")}</Btn>
+            <span className="mx-0.5 h-4 w-px bg-border-subtle" />
+            <Btn onClick={() => editor.chain().focus().deleteTable().run()} title={t("Eliminar tabla")}><TrashIcon size={14} /></Btn>
+          </>}</TableBar>}
         {slash && items.length > 0 && (
           <div
             className="absolute z-20 flex w-60 flex-col rounded-lg bg-white p-1 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]"
@@ -511,7 +519,7 @@ export function RichEditor({
             ))}
           </div>
         )}
-        {sel && <SelectionBar editor={editor} sel={sel} onAsk={onAsk} onCard={onCard} onMap={onMap} />}
+        {sel && <SelectionBar key={`${sel.top}-${sel.left}`} editor={editor} sel={sel} onAsk={onAsk} onCard={onCard} onMap={onMap} onRewrite={onRewrite} />}
         {hint && hinted && !sel && (
           <div
             className="absolute z-20 flex w-72 flex-col gap-1 rounded-lg bg-white p-3 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]"
@@ -605,8 +613,12 @@ function Toolbar({
       codeLang: (e.getAttributes("codeBlock").language as string | null) ?? "",
       table: e.isActive("table"),
       link: e.isActive("link"),
+      color: (e.getAttributes("textColor").color as number | undefined) ?? null,
     }),
   });
+  const [open, setOpen] = useState<"style" | "list" | "insert" | "color" | null>(null);
+  const [mindBusy, setMindBusy] = useState(false);
+  const styleLabel = s.h1 ? t("Título 1") : s.h2 ? t("Título 2") : s.h3 ? t("Título 3") : t("Texto");
   const c = () => editor.chain().focus();
 
   function toggleLettered() {
@@ -626,52 +638,58 @@ function Toolbar({
 
   return (
     <div className={`sticky top-0 z-10 flex flex-wrap items-center gap-0.5 border-border-subtle bg-white/95 px-2 py-1.5 backdrop-blur ${bare ? "mb-3 rounded-xl border" : "rounded-t-2xl border-b"}`}>
-      <Btn on={s.h1} onClick={() => c().toggleHeading({ level: 1 }).run()} title={t("Título 1 (# )")}>H1</Btn>
-      <Btn on={s.h2} onClick={() => c().toggleHeading({ level: 2 }).run()} title={t("Título 2 (## )")}>H2</Btn>
-      <Btn on={s.h3} onClick={() => c().toggleHeading({ level: 3 }).run()} title={t("Título 3 (### )")}>H3</Btn>
+      {/* Grouped: text style, formatting, lists, and one menu for inserting.
+          Table options live on the table itself, never here. */}
+      <Drop id="style" open={open} setOpen={setOpen} label={<>{styleLabel} <Caret /></>} title={t("Tipo de texto")} wide>
+        <Item on={!s.h1 && !s.h2 && !s.h3} icon="Aa" label={t("Texto")} onClick={() => c().setParagraph().run()} />
+        <Item on={s.h1} icon="H1" label={t("Título 1")} onClick={() => c().setHeading({ level: 1 }).run()} />
+        <Item on={s.h2} icon="H2" label={t("Título 2")} onClick={() => c().setHeading({ level: 2 }).run()} />
+        <Item on={s.h3} icon="H3" label={t("Título 3")} onClick={() => c().setHeading({ level: 3 }).run()} />
+      </Drop>
       <Sep />
       <Btn on={s.bold} onClick={() => c().toggleBold().run()} title={t("Negrita (Ctrl+B)")}><b>{t("N")}</b></Btn>
       <Btn on={s.italic} onClick={() => c().toggleItalic().run()} title={t("Cursiva (Ctrl+I)")}><i>{t("K")}</i></Btn>
       <Btn on={s.underline} onClick={() => c().toggleUnderline().run()} title={t("Subrayado (Ctrl+U)")}><u>{t("S")}</u></Btn>
       <Btn on={s.inlineCode} onClick={() => c().toggleCode().run()} title={t("Código en línea (Ctrl+E)")}><span className="font-mono text-[12px]">{"`c`"}</span></Btn>
       <Btn on={s.link} onClick={setLink} title={t("Enlace")}><LinkIcon /></Btn>
+      <Drop id="color" open={open} setOpen={setOpen} title={t("Color del texto")} label={<span className="flex flex-col items-center leading-none"><span className="text-[13px] font-semibold">A</span><span className="mt-0.5 h-[3px] w-3.5 rounded-full" style={{ background: s.color ? TEXT_COLORS.find((x) => x.i === s.color)?.c : "currentColor" }} /></span>}>
+        <div className="flex items-center gap-1.5 p-1.5">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { c().unsetMark("textColor").run(); setOpen(null); }} title={t("Por defecto")} aria-label={t("Por defecto")} className={`grid size-7 place-items-center rounded-full border border-border-subtle text-xs font-semibold ${s.color === null ? "ring-2 ring-ink ring-offset-1" : ""}`}>A</button>
+          {TEXT_COLORS.map((x) => (
+            <button key={x.i} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { c().setMark("textColor", { color: x.i }).run(); setOpen(null); }} aria-label={x.c} className={`size-7 rounded-full ${s.color === x.i ? "ring-2 ring-ink ring-offset-1" : ""}`} style={{ background: x.c }} />
+          ))}
+        </div>
+      </Drop>
       <Sep />
-      <Btn on={s.bullet} onClick={() => c().toggleBulletList().run()} title={t("Lista (- )")}>•</Btn>
-      <Btn on={s.numbered} onClick={toggleNumbered} title={t("Lista numerada (1. )")}>1.</Btn>
-      <Btn on={s.lettered} onClick={toggleLettered} title={t("Lista con letras")}>a.</Btn>
-      <Btn on={s.callout} onClick={() => c().toggleBlockquote().run()} title={t("Aviso (! )")}><QuoteIcon /></Btn>
-      <Btn on={s.code} onClick={() => c().toggleCodeBlock().run()} title={t("Bloque de código (```)")}>{"</>"}</Btn>
-      {s.code && (
-        <CodeLangMenu value={s.codeLang} onChange={(v) => c().updateAttributes("codeBlock", { language: v || null }).run()} />
-      )}
-      <Btn on={s.table} onClick={() => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} title={t("Insertar tabla")}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10M14.5 9.5v10" /></svg></Btn>
-      {s.table && (
-        <span className="flex items-center gap-0.5 rounded-md bg-chip px-1 text-xs">
-          <Btn onClick={() => c().toggleHeaderRow().run()} title={t("Primera fila como cabecera")}>{t("Cabecera")}</Btn>
-          <Btn onClick={() => c().addRowAfter().run()} title={t("Añadir fila")}>{t("+fila")}</Btn>
-          <Btn onClick={() => c().addColumnAfter().run()} title={t("Añadir columna")}>{t("+col")}</Btn>
-          <Btn onClick={() => c().deleteRow().run()} title={t("Eliminar fila")}>{t("−fila")}</Btn>
-          <Btn onClick={() => c().deleteColumn().run()} title={t("Eliminar columna")}>{t("−col")}</Btn>
-          <Btn onClick={() => c().deleteTable().run()} title={t("Eliminar tabla")}><XIcon /></Btn>
-        </span>
-      )}
-      {onImage && (
-        <Btn onClick={onImage} title={pdf ? t("Insertar imagen o PDF (o arrástralos)") : t("Insertar imagen (o pégala / arrástrala)")}>{uploading ? "…" : <ImageIcon />}</Btn>
-      )}
-      {onMindMap && <MindMapBtn run={onMindMap} />}
-      {onBoard && (
-        <Btn onClick={onBoard} title={t("Pizarra: dibuja a mano")}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M3 5h18v11H3zM8 20l4-4 4 4M7 12l3-3 2 2 4-4" />
-          </svg>
-        </Btn>
-      )}
-      {extras && (
-        <>
-          <Sep />
-          {extras}
-        </>
-      )}
+      <Drop id="list" open={open} setOpen={setOpen} title={t("Listas")} label={<><ListIcon /> <Caret /></>} on={s.bullet || s.numbered || s.lettered}>
+        <Item on={s.bullet} icon="•" label={t("Lista")} onClick={() => c().toggleBulletList().run()} />
+        <Item on={s.numbered} icon="1." label={t("Lista numerada")} onClick={toggleNumbered} />
+        <Item on={s.lettered} icon="a." label={t("Lista con letras")} onClick={toggleLettered} />
+      </Drop>
+      <Sep />
+      <Drop id="insert" open={open} setOpen={setOpen} title={t("Insertar")} label={<>{mindBusy || uploading ? <span className="block size-3.5 animate-spin rounded-full border-2 border-ink/20 border-t-ink/70" /> : "＋"} {t("Insertar")} <Caret /></>} wide>
+        <div className="px-2.5 pt-1.5 pb-0.5 text-[11px] font-semibold text-ink-faint">{t("Bloques")}</div>
+        <Item on={s.callout} icon={<QuoteIcon size={13} />} label={t("Aviso")} onClick={() => c().toggleBlockquote().run()} />
+        <Item on={s.code} icon="</>" label={t("Bloque de código")} onClick={() => c().toggleCodeBlock().run()} />
+        <Item on={s.table} icon="▦" label={t("Tabla")} onClick={() => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
+        {(onImage || onBoard || onMindMap) && <div className="px-2.5 pt-1.5 pb-0.5 text-[11px] font-semibold text-ink-faint">{t("Medios")}</div>}
+        {onImage && <Item icon={<ImageIcon />} label={pdf ? t("Imagen o PDF") : t("Imagen")} onClick={onImage} />}
+        {onBoard && <Item icon="✎" label={t("Pizarra")} onClick={onBoard} />}
+        {onMindMap && (
+          <Item
+            icon="⌘"
+            label={t("Mapa mental (IA)")}
+            onClick={async () => {
+              setMindBusy(true);
+              const e = await onMindMap().catch(() => t("Inténtalo de nuevo"));
+              setMindBusy(false);
+              if (e) void ask.alert(e);
+            }}
+          />
+        )}
+      </Drop>
+      {s.code && <CodeLangMenu value={s.codeLang} onChange={(v) => c().updateAttributes("codeBlock", { language: v || null }).run()} />}
+      {extras && <span className="ml-auto flex items-center">{extras}</span>}
     </div>
   );
 }
@@ -734,25 +752,44 @@ function slashItems(t: T, images: boolean, boards = false, pdfs = false): SlashI
   ];
 }
 
-// Floats over selected text: format it, or turn it into a question/card.
+export type RewriteMode = "better" | "fix" | "shorter" | "simpler";
+
+// Under selected text, like Notion's: the block's type, formatting in a
+// grid, card / map, and the AI (explain, or rewrite the selection).
 function SelectionBar({
   editor,
   sel,
   onAsk,
   onCard,
   onMap,
+  onRewrite,
 }: {
   editor: Editor;
   sel: Sel;
   onAsk?: (text: string) => Promise<{ error: string | null; answer?: string }>;
   onCard?: (text: string) => Promise<{ error: string | null }>;
   onMap?: (text: string) => Promise<{ error: string | null; href?: string }>;
+  onRewrite?: (text: string, mode: RewriteMode) => Promise<{ error: string | null; text?: string }>;
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<{ text: string; tone: "answer" | "ok" | "error"; href?: string } | null>(null);
-  const s = useEditorState({ editor, selector: ({ editor: e }) => ({ bold: e.isActive("bold"), italic: e.isActive("italic"), link: e.isActive("link") }) });
+  const [sub, setSub] = useState<"type" | "color" | null>(null);
+  const s = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({
+      bold: e.isActive("bold"),
+      italic: e.isActive("italic"),
+      underline: e.isActive("underline"),
+      strike: e.isActive("strike"),
+      code: e.isActive("code"),
+      link: e.isActive("link"),
+      color: (e.getAttributes("textColor").color as number | undefined) ?? null,
+      kind: e.isActive("heading", { level: 1 }) ? "h1" : e.isActive("heading", { level: 2 }) ? "h2" : e.isActive("heading", { level: 3 }) ? "h3" : e.isActive("bulletList") ? "bullet" : e.isActive("orderedList") ? "numbered" : e.isActive("blockquote") ? "callout" : e.isActive("codeBlock") ? "code" : "text",
+    }),
+  });
   const c = () => editor.chain().focus();
+  const KIND_LABEL: Record<string, string> = { text: t("Texto"), h1: t("Título 1"), h2: t("Título 2"), h3: t("Título 3"), bullet: t("Lista"), numbered: t("Lista numerada"), callout: t("Aviso"), code: t("Código") };
   async function go(fn: () => Promise<{ error: string | null; answer?: string; href?: string }>, ok: string) {
     setBusy(true);
     setOut(null);
@@ -760,41 +797,124 @@ function SelectionBar({
     setBusy(false);
     setOut(r.error ? { text: r.error, tone: "error" } : r.answer ? { text: r.answer, tone: "answer" } : { text: ok, tone: "ok", href: r.href });
   }
+  async function rewrite(mode: RewriteMode) {
+    if (!onRewrite) return;
+    const { from, to } = editor.state.selection;
+    setBusy(true);
+    setOut(null);
+    const r = await onRewrite(sel.text, mode);
+    setBusy(false);
+    if (r.error || !r.text) return setOut({ text: r.error ?? t("Inténtalo de nuevo"), tone: "error" });
+    editor.chain().focus().insertContentAt({ from, to }, r.text).run();
+  }
+  const cell = (on: boolean) => `grid h-8 place-items-center rounded-md text-sm transition-colors ${on ? "bg-chip text-ink" : "text-ink-muted hover:bg-chip hover:text-ink"}`;
+  const row = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13.5px] text-ink hover:bg-chip disabled:opacity-50";
+  const keep = (e: React.MouseEvent) => e.preventDefault();
   return (
-    <div className="absolute z-20 flex max-w-[min(420px,100%)] -translate-y-full flex-col gap-1 pb-2" style={{ top: sel.top, left: sel.left }}>
-      <div className="flex items-center gap-0.5 self-start rounded-lg bg-white p-1 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]">
-        <Btn on={s.bold} onClick={() => c().toggleBold().run()} title={t("Negrita")}><b>{t("N")}</b></Btn>
-        <Btn on={s.italic} onClick={() => c().toggleItalic().run()} title={t("Cursiva")}><i>{t("K")}</i></Btn>
-        <Btn
-          on={s.link}
-          onClick={async () => {
-            if (s.link) return c().unsetLink().run();
-            const url = await ask.prompt(t("URL del enlace"), "https://");
-            if (url && url !== "https://") c().extendMarkRange("link").setLink({ href: url }).run();
-          }}
-          title={t("Enlace")}
-        >
-          <LinkIcon />
-        </Btn>
-        {(onAsk || onCard || onMap) && <Sep />}
-        {onAsk && (
-          <button type="button" disabled={busy} onMouseDown={(e) => e.preventDefault()} onClick={() => go(() => onAsk(sel.text), "")} className="flex items-center gap-1.5 rounded-md px-2 py-1 text-accent hover:bg-chip disabled:opacity-50">
-            <SparkIcon size={14} />{" "}{t("Preguntar a la IA")}
-          </button>
+    <div className="absolute z-30 mt-2 flex w-64 flex-col gap-1.5" style={{ top: sel.top, left: sel.left }} onMouseDown={keep}>
+      <div className="flex flex-col rounded-xl bg-white p-1.5 shadow-[0_0_0_1px_rgba(15,15,15,.06),0_12px_30px_rgba(15,15,15,.2)]">
+        {/* The block's type */}
+        <button type="button" onClick={() => setSub(sub === "type" ? null : "type")} className={row}>
+          <ListIcon />
+          <span className="flex-1 truncate font-medium">{KIND_LABEL[s.kind]}</span>
+          <span className={`text-ink-faint transition-transform ${sub === "type" ? "rotate-90" : ""}`}>›</span>
+        </button>
+        {sub === "type" && (
+          <div className="mb-1 grid grid-cols-4 gap-1 rounded-lg bg-chip/50 p-1">
+            {(
+              [
+                ["text", "Aa", () => c().setParagraph().run()],
+                ["h1", "H1", () => c().setHeading({ level: 1 }).run()],
+                ["h2", "H2", () => c().setHeading({ level: 2 }).run()],
+                ["h3", "H3", () => c().setHeading({ level: 3 }).run()],
+                ["bullet", "•", () => c().toggleBulletList().run()],
+                ["numbered", "1.", () => c().toggleOrderedList().run()],
+                ["callout", "!", () => c().toggleBlockquote().run()],
+                ["code", "</>", () => c().toggleCodeBlock().run()],
+              ] as const
+            ).map(([k, icon, run]) => (
+              <button key={k} type="button" title={KIND_LABEL[k]} aria-label={KIND_LABEL[k]} onClick={run} className={cell(s.kind === k)}>
+                <span className="text-xs font-semibold">{icon}</span>
+              </button>
+            ))}
+          </div>
         )}
-        {onCard && (
-          <button type="button" disabled={busy} onMouseDown={(e) => e.preventDefault()} onClick={() => go(() => onCard(sel.text), t("Tarjeta creada"))} title={t("Crear tarjeta")} aria-label={t("Crear tarjeta")} className="rounded-md px-2 py-1 text-ink-muted hover:bg-chip hover:text-ink disabled:opacity-50">
-            <CardsIcon size={15} />
+        <div className="my-1 h-px bg-border-subtle" />
+        {/* Formatting, in a grid */}
+        <div className="grid grid-cols-5 gap-0.5">
+          <button type="button" title={t("Color del texto")} aria-label={t("Color del texto")} onClick={() => setSub(sub === "color" ? null : "color")} className={cell(sub === "color")}>
+            <span className="grid size-5 place-items-center rounded border border-border-subtle text-[11px] font-bold" style={{ color: s.color ? TEXT_COLORS.find((x) => x.i === s.color)?.c : undefined }}>A</span>
           </button>
+          <button type="button" title={t("Negrita")} aria-label={t("Negrita")} onClick={() => c().toggleBold().run()} className={cell(s.bold)}><b>B</b></button>
+          <button type="button" title={t("Cursiva")} aria-label={t("Cursiva")} onClick={() => c().toggleItalic().run()} className={cell(s.italic)}><i className="font-serif">I</i></button>
+          <button type="button" title={t("Subrayado")} aria-label={t("Subrayado")} onClick={() => c().toggleUnderline().run()} className={cell(s.underline)}><u>U</u></button>
+          <button type="button" title={t("Quitar formato")} aria-label={t("Quitar formato")} onClick={() => c().unsetAllMarks().run()} className={cell(false)}><span className="text-xs">T<sub>x</sub></span></button>
+          <button
+            type="button"
+            title={t("Enlace")}
+            aria-label={t("Enlace")}
+            onClick={async () => {
+              if (s.link) return c().unsetLink().run();
+              const url = await ask.prompt(t("URL del enlace"), "https://");
+              if (url && url !== "https://") c().extendMarkRange("link").setLink({ href: url }).run();
+            }}
+            className={cell(s.link)}
+          >
+            <LinkIcon />
+          </button>
+          <button type="button" title={t("Tachado")} aria-label={t("Tachado")} onClick={() => c().toggleStrike().run()} className={cell(s.strike)}><s>S</s></button>
+          <button type="button" title={t("Código en línea (Ctrl+E)")} aria-label={t("Código")} onClick={() => c().toggleCode().run()} className={cell(s.code)}><span className="font-mono text-xs">{"</>"}</span></button>
+        </div>
+        {sub === "color" && (
+          <div className="mt-1 flex items-center justify-between rounded-lg bg-chip/50 p-1.5">
+            <button type="button" onClick={() => c().unsetMark("textColor").run()} aria-label={t("Por defecto")} title={t("Por defecto")} className={`grid size-6 place-items-center rounded-full border border-border-subtle text-[10px] font-bold ${s.color === null ? "ring-2 ring-ink ring-offset-1" : ""}`}>A</button>
+            {TEXT_COLORS.map((x) => (
+              <button key={x.i} type="button" onClick={() => c().setMark("textColor", { color: x.i }).run()} aria-label={x.c} className={`size-6 rounded-full ${s.color === x.i ? "ring-2 ring-ink ring-offset-1" : ""}`} style={{ background: x.c }} />
+            ))}
+          </div>
         )}
-        {onMap && (
-          <button type="button" disabled={busy} onMouseDown={(e) => e.preventDefault()} onClick={() => go(() => onMap(sel.text), t("En el mapa"))} title={t("Añadir al mapa")} aria-label={t("Añadir al mapa")} className="rounded-md px-2 py-1 text-ink-muted hover:bg-chip hover:text-ink disabled:opacity-50">
-            <MapIcon size={15} />
-          </button>
+        {(onCard || onMap) && (
+          <>
+            <div className="my-1 h-px bg-border-subtle" />
+            {onCard && (
+              <button type="button" disabled={busy} onClick={() => go(() => onCard(sel.text), t("Tarjeta creada"))} className={row}>
+                <CardsIcon size={15} /> {t("Crear tarjeta")}
+              </button>
+            )}
+            {onMap && (
+              <button type="button" disabled={busy} onClick={() => go(() => onMap(sel.text), t("En el mapa"))} className={row}>
+                <MapIcon size={15} /> {t("Añadir al mapa")}
+              </button>
+            )}
+          </>
+        )}
+        {(onAsk || onRewrite) && (
+          <>
+            <div className="my-1 h-px bg-border-subtle" />
+            <div className="px-2 pt-0.5 pb-1 text-[11px] font-semibold text-ink-faint">{t("IA")}</div>
+            {onAsk && (
+              <button type="button" disabled={busy} onClick={() => go(() => onAsk(sel.text), "")} className={row}>
+                <SparkIcon size={14} /> {t("Explicar")}
+              </button>
+            )}
+            {onRewrite &&
+              (
+                [
+                  ["better", t("Mejorar redacción")],
+                  ["fix", t("Corregir ortografía")],
+                  ["shorter", t("Resumir")],
+                  ["simpler", t("Hacerlo más sencillo")],
+                ] as const
+              ).map(([m, label]) => (
+                <button key={m} type="button" disabled={busy} onClick={() => rewrite(m)} className={row}>
+                  <span className="w-[15px] text-center text-ink-faint">✎</span> {label}
+                </button>
+              ))}
+          </>
         )}
       </div>
       {(busy || out) && (
-        <div className={`rounded-lg bg-white px-3 py-2 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)] ${out?.tone === "error" ? "text-red-500" : out?.tone === "ok" ? "text-[#448361]" : ""}`}>
+        <div className={`rounded-xl bg-white px-3 py-2 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.06),0_12px_30px_rgba(15,15,15,.2)] ${out?.tone === "error" ? "text-red-500" : out?.tone === "ok" ? "text-[#448361]" : ""}`}>
           {busy ? (
             <span className="block h-2 w-28 animate-pulse rounded bg-chip" />
           ) : out?.href ? (
@@ -811,43 +931,130 @@ function SelectionBar({
 }
 
 // "Mapa mental": a toolbar button that maps the page with AI (a few seconds).
-function MindMapBtn({ run }: { run: () => Promise<string | null> }) {
+// The table's bar: under the table, and you can drag it anywhere (⋮⋮) or
+// fold it into a small icon. Where you put it and whether it's folded are
+// remembered on this device.
+const BAR_KEY = "table-bar";
+function TableBar({ top, left, children }: { top: number; left: number; children: React.ReactNode }) {
   const t = useT();
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [pref, setPref] = useState<{ dx: number; dy: number; min: boolean }>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(BAR_KEY) ?? "null");
+      if (v && typeof v.dx === "number" && typeof v.dy === "number") return { dx: v.dx, dy: v.dy, min: !!v.min };
+    } catch {}
+    return { dx: 0, dy: 0, min: false };
+  });
+  const save = (p: typeof pref) => {
+    setPref(p);
+    try {
+      localStorage.setItem(BAR_KEY, JSON.stringify(p));
+    } catch {}
+  };
+  const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const [live, setLive] = useState<{ dx: number; dy: number } | null>(null);
+  const pos = live ?? pref;
+  const grip = (
+    <span
+      title={t("Arrastra para mover")}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        (e.target as Element).setPointerCapture(e.pointerId);
+        drag.current = { x: e.clientX, y: e.clientY, dx: pref.dx, dy: pref.dy };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (d) setLive({ dx: d.dx + e.clientX - d.x, dy: d.dy + e.clientY - d.y });
+      }}
+      onPointerUp={() => {
+        if (live) save({ ...pref, ...live });
+        drag.current = null;
+        setLive(null);
+      }}
+      className="grid h-7 w-4 cursor-grab touch-none place-items-center text-ink-faint active:cursor-grabbing"
+    >
+      <GripIcon />
+    </span>
+  );
+  return (
+    <div
+      className="absolute z-10 flex items-center gap-0.5 rounded-lg bg-white p-0.5 text-ink-muted shadow-[0_0_0_1px_rgba(15,15,15,.06),0_4px_12px_rgba(15,15,15,.12)]"
+      style={{ top: top + pos.dy, left: left + pos.dx }}
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      {grip}
+      {pref.min ? (
+        <Btn onClick={() => save({ ...pref, min: false })} title={t("Opciones de la tabla")}>
+          {tIcon("M4 5h16v14H4z|M4 10h16|M10 10v9")}
+        </Btn>
+      ) : (
+        <>
+          {children}
+          <span className="mx-0.5 h-4 w-px bg-border-subtle" />
+          <Btn onClick={() => save({ ...pref, min: true })} title={t("Minimizar")}>{tIcon("M6 12h12")}</Btn>
+          {(pref.dx || pref.dy) !== 0 && (
+            <Btn onClick={() => save({ ...pref, dx: 0, dy: 0 })} title={t("Volver a su sitio")}>{tIcon("M9 14l-5-5 5-5|M4 9h10a6 6 0 0 1 0 12h-3")}</Btn>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// Small line icons for the table bar.
+const tIcon = (d: string) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="mx-auto block">
+    {d.split("|").map((x) => (
+      <path key={x} d={x} />
+    ))}
+  </svg>
+);
+const Caret = () => <span className="text-[9px] opacity-60">▼</span>;
+const ListIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <circle cx="4.5" cy="6" r="1" fill="currentColor" />
+    <circle cx="4.5" cy="12" r="1" fill="currentColor" />
+    <circle cx="4.5" cy="18" r="1" fill="currentColor" />
+  </svg>
+);
+
+// A toolbar button that opens a small menu under it.
+function Drop<T extends string>({ id, open, setOpen, label, title, on, wide, children }: { id: T; open: T | null; setOpen: (v: T | null) => void; label: React.ReactNode; title: string; on?: boolean; wide?: boolean; children: React.ReactNode }) {
+  const isOpen = open === id;
   return (
     <span className="relative">
-      <Btn
-        onClick={async () => {
-          if (busy) return;
-          setBusy(true);
-          setErr(null);
-          const e = await run().catch(() => t("Inténtalo de nuevo"));
-          setBusy(false);
-          if (e) {
-            setErr(e);
-            setTimeout(() => setErr(null), 4000);
-          }
-        }}
-        title={busy ? t("Haciendo tu mapa mental…") : t("Mapa mental de esta página (IA)")}
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(isOpen ? null : id)}
+        title={title}
+        aria-label={title}
+        aria-expanded={isOpen}
+        className={`flex h-7 items-center gap-1 rounded-md px-2 text-sm transition-colors ${isOpen || on ? "bg-chip text-ink" : "text-ink-muted hover:bg-chip hover:text-ink"}`}
       >
-        {busy ? (
-          <span className="block size-4 animate-spin rounded-full border-2 border-ink/20 border-t-ink/70" />
-        ) : (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <circle cx="12" cy="12" r="3" />
-            <circle cx="4.5" cy="5.5" r="2" />
-            <circle cx="19.5" cy="5.5" r="2" />
-            <circle cx="4.5" cy="18.5" r="2" />
-            <circle cx="19.5" cy="18.5" r="2" />
-            <path d="M9.6 10.2 6.2 7M14.4 10.2l3.4-3.2M9.6 13.8 6.2 17M14.4 13.8l3.4 3.2" />
-          </svg>
-        )}
-      </Btn>
-      {err && <span className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white shadow-lg">{err}</span>}
+        {label}
+      </button>
+      {isOpen && (
+        <>
+          <button type="button" aria-hidden tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(null)} />
+          <div className={`absolute top-full left-0 z-40 mt-1 rounded-xl bg-white p-1 shadow-[0_0_0_1px_rgba(15,15,15,.06),0_10px_26px_rgba(15,15,15,.16)] ${wide ? "w-52" : ""}`} onClick={(e) => (e.target as HTMLElement).closest("[data-item]") && setOpen(null)}>
+            {children}
+          </div>
+        </>
+      )}
     </span>
   );
 }
+
+function Item({ icon, label, on, onClick }: { icon: React.ReactNode; label: string; on?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" data-item onMouseDown={(e) => e.preventDefault()} onClick={onClick} className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm whitespace-nowrap ${on ? "bg-chip text-ink" : "text-ink hover:bg-chip"}`}>
+      <span className="grid size-6 shrink-0 place-items-center rounded-md border border-border-subtle text-[11px] text-ink-muted">{icon}</span>
+      {label}
+    </button>
+  );
+}
+
 
 // The block handle's menu: move, delete, turn into another kind of block,
 // or put columns next to it.

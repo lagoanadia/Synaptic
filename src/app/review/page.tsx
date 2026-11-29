@@ -6,6 +6,7 @@ import { SHARED, UNSORTED, getCards, getLearnConcepts, type ReviewScope } from "
 import { shuffle } from "@/lib/review";
 import type { LearnItem } from "@/lib/learn";
 import { needsQuizText, withDistractors } from "@/lib/quizDistractors";
+import { curateNotes } from "@/lib/curateCards";
 import { aiBudget } from "@/lib/access";
 import { ReviewGames } from "./ReviewGames";
 import { ReviewMenu } from "./ReviewMenu";
@@ -15,7 +16,7 @@ import { getLang, getT } from "@/lib/i18n/server";
 import { LOCALE } from "@/lib/i18n";
 
 // Never more than this many cards a day, whatever the backlog.
-const DAILY_CAP = 12;
+const DAILY_CAP = 8;
 
 // Repasar: one game for any scope (?section=, ?pursuit=, &unit=; default
 // everything). Today's due cards, capped; reviewing a folder or unit with
@@ -24,7 +25,7 @@ const DAILY_CAP = 12;
 export default async function ReviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ section?: string; pursuit?: string; unit?: string; practice?: string; test?: string }>;
+  searchParams: Promise<{ section?: string; pursuit?: string; unit?: string; practice?: string; test?: string; concepts?: string; back?: string }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/");
@@ -38,6 +39,31 @@ export default async function ReviewPage({
     return <ReviewGames key={test.id} backHref="/review/tests" items={test.items as unknown as LearnItem[]} testId={test.id} />;
   }
 
+  // Concepts picked on a unit's map ("Elegir conceptos"): a quiz on just
+  // those — each one's definition, pick its name.
+  if (params.concepts) {
+    const ids = params.concepts.split(",").filter(Boolean).slice(0, 40);
+    const back = params.back?.startsWith("/review/map/") ? params.back : "/review/map";
+    const picked = await prisma.concept.findMany({
+      where: { id: { in: ids }, map: { pursuit: accessiblePursuits(userId) } },
+      select: { id: true, title: true, summary: true, map: { select: { pursuit: { select: { id: true, title: true } } } } },
+    });
+    const pursuitIds = [...new Set(picked.map((c) => c.map.pursuit.id))];
+    const others = await prisma.concept.findMany({ where: { map: { pursuitId: { in: pursuitIds } } }, select: { title: true, map: { select: { pursuitId: true } } }, take: 400 });
+    const tq = await getT();
+    const items: LearnItem[] = shuffle(picked.filter((c) => c.summary)).map((c) => ({
+      id: c.id,
+      kind: "concept",
+      pursuitId: c.map.pursuit.id,
+      pursuitTitle: c.map.pursuit.title,
+      context: tq("¿Qué concepto es?"),
+      prompt: c.summary,
+      answer: c.title,
+      distractors: shuffle(others.filter((o) => o.map.pursuitId === c.map.pursuit.id && o.title !== c.title).map((o) => o.title)).slice(0, 3),
+    }));
+    return <ReviewGames key={`picked-${ids.join("")}`} backHref={back} items={items} />;
+  }
+
   const scope: ReviewScope = params.pursuit
     ? { kind: "pursuit", pursuitId: params.pursuit, unitId: params.unit }
     : params.section
@@ -48,11 +74,25 @@ export default async function ReviewPage({
   if (scope.kind === "pursuit") backHref = `/pursuits/${scope.pursuitId}`;
   else if (scope.kind === "section" && scope.sectionId !== UNSORTED && scope.sectionId !== SHARED) backHref = `/pursuits/s/${scope.sectionId}`;
 
+  // Notes whose cards haven't been trimmed to the few clear ones: a few now
+  // (waiting a little), the rest in the background for next time.
+  const pursuitIds = scope.kind === "pursuit" ? [scope.pursuitId] : undefined;
+  if (await prisma.note.count({ where: { cardsCuratedAt: null, flashcards: { some: {} }, pursuit: { ownerId: userId, ...(pursuitIds ? { id: { in: pursuitIds } } : {}) } } })) {
+    const curate = (await (await aiBudget(userId, session.user.email)).check()) ? null : curateNotes(userId, 6, pursuitIds);
+    if (curate) {
+      await Promise.race([curate.catch(() => 0), new Promise((r) => setTimeout(r, 12000))]);
+      after(() => curateNotes(userId, 12, pursuitIds).catch(() => 0));
+    }
+  }
+
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
+  // If nothing is trimmed yet (the AI couldn't), the cards as they are.
+  const trimmed = await getCards(userId, scope, { take: 1 });
+  const untrimmed = trimmed.length === 0;
   const [allCards, dueCards, concepts, reviewedToday] = await Promise.all([
-    getCards(userId, scope),
-    getCards(userId, scope, { dueOnly: true, take: DAILY_CAP }),
+    getCards(userId, scope, { untrimmed }),
+    getCards(userId, scope, { dueOnly: true, take: DAILY_CAP, untrimmed }),
     getLearnConcepts(userId, scope),
     prisma.flashcard.count({ where: { pursuit: { ownerId: userId }, reviewedAt: { gte: startOfDay } } }),
   ]);
@@ -79,14 +119,16 @@ export default async function ReviewPage({
       after(() => job.catch(() => {}));
       // Most of the round without its quiz version: worth waiting a little
       // longer than when it's just one or two cards.
-      const wait = start.filter(needsQuizText).length > start.length / 2 ? 6000 : 2500;
+      const missing = start.filter(needsQuizText).length;
+      const wait = missing === start.length ? 15000 : missing > start.length / 2 ? 8000 : 2500;
       pool = await Promise.race([job.catch(() => start), new Promise<typeof start>((r) => setTimeout(() => r(start), wait))]);
     }
     // Cards still without their quiz version sit this round out (they're
     // being written for the next one) rather than show other cards'
     // answers as options — unless that would leave almost nothing.
-    const ready = pool.filter((c) => !needsQuizText(c));
-    if (ready.length >= Math.min(4, pool.length)) pool = ready;
+    // (Borrowing other cards' answers made nonsense options.)
+    const ready = pool.filter((c) => (c.distractors?.length ?? 0) >= 3);
+    if (ready.length > 0) pool = ready;
   }
   const cardItems: LearnItem[] = pool.map((c) => ({
     id: c.id,
@@ -106,7 +148,9 @@ export default async function ReviewPage({
     // Practice: concepts too, even ones you know (more of them when there
     // are few cards).
     .filter((c) => c.summary && (practice ? true : c.status === "REREAD"))
-    .slice(0, practice ? Math.max(4, DAILY_CAP - pool.length) : 2)
+    // Only to fill in when there are few cards: "¿Qué concepto es?" with a
+    // summary as the question is easy to guess and hard to read.
+    .slice(0, pool.length >= 4 ? 0 : practice ? Math.max(4, DAILY_CAP - pool.length) : 2)
     .map((c) => ({
       id: c.id,
       kind: "concept",
@@ -118,15 +162,10 @@ export default async function ReviewPage({
       answer: c.title,
       distractors: shuffle(concepts.filter((o) => o.pursuitId === c.pursuitId && o.id !== c.id).map((o) => o.title)).slice(0, 3),
     }));
-  // Anything still short of wrong answers borrows others of the same kind:
-  // a concept other concepts' names, a card other cards' answers.
-  const cardAnswers = [...new Set(allCards.map((c) => c.answer))];
-  const conceptNames = [...new Set(concepts.map((c) => c.title))];
-  const items = [...cardItems, ...conceptItems].map((i) => {
-    if (i.distractors.length >= 3) return i;
-    const pool = i.kind === "concept" ? [...shuffle(conceptNames), ...shuffle(cardAnswers)] : [...shuffle(cardAnswers), ...shuffle(conceptNames)];
-    return { ...i, distractors: [...i.distractors, ...pool.filter((a) => a !== i.answer && !i.distractors.includes(a))].slice(0, 3) };
-  });
+  // Wrong options are never borrowed from other cards' answers (they were
+  // about something else entirely). A concept's options are other concepts
+  // of the same subject; an item without 3 real ones sits this round out.
+  const items = [...cardItems, ...conceptItems].filter((i) => i.distractors.length >= 3);
 
   // The side menu: every folder, and each one's units.
   const folders = await prisma.pursuit.findMany({
