@@ -1312,4 +1312,7 @@ export const en: Record<string, string> = {
   "Opciones de la tabla": "Table options",
   "Minimizar": "Minimise",
   "Volver a su sitio": "Back to its place",
+  "Quitar la marca": "Remove the mark",
+  "Marcar completa": "Mark complete",
+  "Ya hice el examen de {0}: cuenta como completa": "I already took the {0} exam: counts as complete",
 };

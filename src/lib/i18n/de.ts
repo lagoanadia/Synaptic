@@ -1312,4 +1312,7 @@ export const de: Record<string, string> = {
   "Opciones de la tabla": "Tabellenoptionen",
   "Minimizar": "Minimieren",
   "Volver a su sitio": "Zurück an seinen Platz",
+  "Quitar la marca": "Markierung entfernen",
+  "Marcar completa": "Als abgeschlossen markieren",
+  "Ya hice el examen de {0}: cuenta como completa": "Ich habe die Prüfung für {0} schon gemacht: zählt als abgeschlossen",
 };

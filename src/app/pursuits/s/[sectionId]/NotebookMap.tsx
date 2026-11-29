@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 import { useOpenTab } from "./tabs";
 import { useT } from "@/app/LangProvider";
-import type { SubjectPath } from "@/lib/blockData";
+import { setUnitDone } from "@/app/pursuits/[id]/actions";
+import type { PathUnit, SubjectPath } from "@/lib/blockData";
 
 const DONE = 0.999;
 
@@ -32,6 +35,18 @@ function Node({ pct, color, current, size = 48 }: { pct: number; color: string; 
 // without a line.
 export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: boolean }) {
   const t = useT();
+  const router = useRouter();
+  const [, start] = useTransition();
+  const [busy, setBusy] = useState<string | null>(null);
+  // "I already took the exam": tick a unit as complete, or take the tick off.
+  const mark = (u: PathUnit, done: boolean) => {
+    setBusy(u.id);
+    start(async () => {
+      await setUnitDone(p.id, u.id, done);
+      router.refresh();
+      setBusy(null);
+    });
+  };
   // Only real units (UD1, UD2…) count and can be "now"; Entregas and
   // General show on the path but aren't units.
   const real = p.units.filter((u) => u.unit);
@@ -54,7 +69,7 @@ export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: 
       </div>
       <div className="grid gap-y-4 pb-1" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {p.units.map((u, i) => (
-          <div key={u.id} className="relative min-w-0">
+          <div key={u.id} className="group relative min-w-0">
             {i % cols !== 0 && (
               <span
                 aria-hidden
@@ -67,6 +82,19 @@ export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: 
               <span className="line-clamp-2 max-w-full break-words">{u.label}</span>
               <span className="text-[10px] font-medium text-ink-faint">{Math.round(u.pct * 100)}%</span>
             </Link>
+            {/* Outside the link (a button can't sit inside one). Shows on hover
+                or focus; always on touch screens, where there is no hover. */}
+            {u.canMark && (u.marked || u.pct < DONE) && (
+              <button
+                type="button"
+                disabled={busy === u.id}
+                onClick={() => mark(u, !u.marked)}
+                title={u.marked ? t("Quitar la marca") : t("Ya hice el examen de {0}: cuenta como completa", { 0: u.label })}
+                className="mx-auto mt-1 block rounded-full border border-border-subtle px-2 py-0.5 text-[10px] font-medium text-ink-muted hover:bg-chip hover:text-ink focus-visible:opacity-100 disabled:opacity-50 md:opacity-0 md:group-hover:opacity-100"
+              >
+                {u.marked ? t("Quitar la marca") : t("Marcar completa")}
+              </button>
+            )}
           </div>
         ))}
       </div>

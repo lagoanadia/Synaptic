@@ -61,8 +61,8 @@ export async function folderMap(pursuitId: string, color: string): Promise<MapCl
   return clustersOf(pursuitId, color, maps);
 }
 
-const mapSelect = { id: true, title: true, unit: { select: { id: true, name: true, order: true } }, concepts: { select: conceptSelect } } as const;
-type MapRow = { id: string; title: string; unit: { id: string; name: string; order: number } | null; concepts: Omit<MapCluster["nodes"][number], "href">[] };
+const mapSelect = { id: true, title: true, unit: { select: { id: true, name: true, order: true, completedAt: true } }, concepts: { select: conceptSelect } } as const;
+type MapRow = { id: string; title: string; unit: { id: string; name: string; order: number; completedAt?: Date | null } | null; concepts: Omit<MapCluster["nodes"][number], "href">[] };
 
 function clustersOf(pursuitId: string, color: string, maps: MapRow[]): MapCluster[] {
   const clusters = new Map<string, MapCluster & { order: number }>();
@@ -127,7 +127,9 @@ export async function pageTerms(pursuitId: string, unitId: string | null): Promi
 // maps without a unit go last.
 // unit: a real unit (UD1, UD2…); Entregas, General and the like are stops
 // on the path but don't count as units.
-export type PathUnit = { id: string; label: string; name: string; pct: number; href: string; unit: boolean };
+// marked: ticked as complete by hand (shows 100%); canMark: it's a real
+// unit row, so it can be ticked ("General" isn't one).
+export type PathUnit = { id: string; label: string; name: string; pct: number; href: string; unit: boolean; marked: boolean; canMark: boolean };
 export type SubjectPath = { id: string; title: string; color: string; units: PathUnit[] };
 
 // "UD2", "U2", "Unidad 2", "Tema 2" → "UD2"; anything else (Entregas, a
@@ -150,14 +152,13 @@ async function pathsOf(where: { id?: string; ownerId?: string; sectionId?: strin
   const now = Date.now();
   return pursuits
     .map((p) => {
-      const units = new Map<string, PathUnit & { order: number; known: number; total: number }>();
-      // One stop per unit of the folder (in its order; "Unidad 2" shows as
+      const units = new Map<string, PathUnit & { order: number; known: number; total: number }>();      // One stop per unit of the folder (in its order; "Unidad 2" shows as
       // "UD2"), and maps without a unit together under "General" at the end.
       for (const m of p.conceptMaps) {
         const key = m.unit?.id ?? "general";
         const name = m.unit?.name ?? "General";
         const label = m.unit ? (unitLabel(m.unit.name) ?? m.unit.name) : "General";
-        const u = units.get(key) ?? { id: key, label, name, pct: 0, href: `/pursuits/${p.id}/learn/${m.id}`, order: m.unit?.order ?? 1e6, known: 0, total: 0, unit: !!m.unit && unitLabel(m.unit.name) !== null };
+        const u = units.get(key) ?? { id: key, label, name, pct: 0, href: `/pursuits/${p.id}/learn/${m.id}`, order: m.unit?.order ?? 1e6, known: 0, total: 0, unit: !!m.unit && unitLabel(m.unit.name) !== null, marked: !!m.unit?.completedAt, canMark: !!m.unit };
         for (const c of m.concepts) {
           const s = dotState(c, now);
           u.known += s === "known" ? 1 : s === "fading" ? 0.5 : 0;
@@ -169,7 +170,8 @@ async function pathsOf(where: { id?: string; ownerId?: string; sectionId?: strin
         .filter((u) => u.total > 0)
         // Real units first, in their order; Entregas, General… after them.
         .sort((a, b) => Number(!unitLabel(a.name)) - Number(!unitLabel(b.name)) || a.order - b.order)
-        .map(({ id, label, name, href, known, total }) => ({ id, label, name, href, pct: Math.round((known / total) * 100) / 100, unit: unitLabel(name) !== null }));
+        // Ticked by hand: counts as fully learned, whatever its concepts say.
+        .map(({ id, label, name, href, known, total, marked, canMark }) => ({ id, label, name, href, pct: marked ? 1 : Math.round((known / total) * 100) / 100, unit: unitLabel(name) !== null, marked, canMark }));
       return { id: p.id, title: p.title, color: folderColor(p.id, p.cover), units: list };
     })
     .filter((s) => s.units.length > 0);

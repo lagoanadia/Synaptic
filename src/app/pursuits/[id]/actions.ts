@@ -1378,6 +1378,14 @@ export async function setUnitClassroom(pursuitId: string, sectionId: string, uni
   revalidatePath(`/pursuits/${pursuitId}`);
 }
 
+// "I already took this unit's exam": it counts as complete on the map. Its
+// concepts stay as they are, so unmarking brings the real progress back.
+export async function setUnitDone(pursuitId: string, sectionId: string, done: boolean) {
+  await requireAccess(pursuitId);
+  await prisma.pursuitContentSection.updateMany({ where: { id: sectionId, pursuitId }, data: { completedAt: done ? new Date() : null } });
+  revalidatePath(`/pursuits/${pursuitId}`);
+}
+
 export async function renameUnit(pursuitId: string, sectionId: string, name: string): Promise<{ error: string | null }> {
   const t = await getT();
   await requireAccess(pursuitId);

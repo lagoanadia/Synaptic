@@ -262,6 +262,11 @@ model PursuitContentSection {
   // names, so the slide picker only shows that unit's slides.
   classroomUnit String?
 
+  // Marked complete by hand ("I already took the exam"): the map shows it as
+  // done whatever its concepts say. null = not marked; the concepts are
+  // never touched, so unmarking brings the real progress back.
+  completedAt DateTime?
+
   @@unique([pursuitId, name])
 }
 
