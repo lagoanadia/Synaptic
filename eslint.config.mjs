@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Design mockups and the scripts that draw them: not part of the app.
+    "design-prototypes/**",
   ]),
 ]);
 
