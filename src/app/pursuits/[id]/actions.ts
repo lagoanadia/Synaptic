@@ -1399,6 +1399,22 @@ export async function removeUnitFromMap(pursuitId: string, sectionId: string) {
   revalidatePath(`/pursuits/${pursuitId}`);
 }
 
+// Right-click a unit's bubble in Repasar → "Eliminar burbuja": its exams
+// (cards) and concept maps go, and it's off the map and the bubbles until
+// added back from its column on the board.
+export async function removeUnitBubble(pursuitId: string, sectionId: string) {
+  await requireAccess(pursuitId);
+  const unit = await prisma.pursuitContentSection.findFirst({ where: { id: sectionId, pursuitId }, select: { id: true } });
+  if (!unit) return;
+  await prisma.$transaction([
+    prisma.flashcard.deleteMany({ where: { pursuitId, note: { sectionId } } }),
+    prisma.conceptMap.deleteMany({ where: { pursuitId, unitId: sectionId } }),
+    prisma.pursuitContentSection.update({ where: { id: sectionId }, data: { offMap: true, completedAt: null } }),
+  ]);
+  revalidatePath(`/pursuits/${pursuitId}`);
+  revalidatePath("/review");
+}
+
 // The unit's map icon on the board: back on the map, made again from its
 // notes (after the response: it calls the AI), so its exams start over.
 export async function addUnitToMap(pursuitId: string, sectionId: string) {

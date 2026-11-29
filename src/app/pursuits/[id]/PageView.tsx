@@ -17,6 +17,7 @@ import { OPEN_PDF_EVENT, type OpenPdfDetail } from "@/app/editor/pdfCard";
 import { saveSlideDeck } from "./actions";
 import { VoiceNote } from "./VoiceNote";
 import { ExportPdfDialog } from "./ExportPdfDialog";
+import { TopicPicker } from "@/app/review/TopicPicker";
 import { RichContent } from "./RichContent";
 import { Popover } from "@/app/ui/Popover";
 import { compose, defaultChoices, pairParts, type Choice, type Part } from "@/lib/versionParts";
@@ -28,7 +29,6 @@ import {
   cardFromSelection,
   deleteBrainDump,
   deleteNote,
-  generateFlashcards,
   organizeDumps,
   reorganizeDump,
   reorganizeFromScratch,
@@ -110,6 +110,7 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
   // Choose mode: the page in parts, each the AI's or the student's.
   const [choosing, setChoosing] = useState<{ parts: Part[]; choices: Choice[] } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // The handwritten version has changes the organized one doesn't have yet.
   const [stale, setStale] = useState(staleAtLoad);
@@ -490,10 +491,8 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
                   disabled={pending}
                   onClick={() => {
                     setMenu(false);
-                    run(async () => {
-                      const r = await generateFlashcards(pursuit.id, note.id);
-                      return r.error ? r : { error: null };
-                    }, t("Tarjetas añadidas"));
+                    // The AI reads the page, you pick the topics, then the cards are written.
+                    setPicking(true);
                   }}
                   className="block w-full rounded-md px-2.5 py-1.5 text-left hover:bg-chip"
                 >
@@ -530,6 +529,17 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
         </div>
       </header>
       {message && <p className="text-sm text-ink-muted">{message}</p>}
+      {picking && note && (
+        <TopicPicker
+          scope={{ pursuitId: pursuit.id, noteId: note.id }}
+          kind="cards"
+          onClose={() => setPicking(false)}
+          onDone={(n) => {
+            setMessage(n > 0 ? t("Tarjetas añadidas") : null);
+            router.refresh();
+          }}
+        />
+      )}
       {exporting && <ExportPdfDialog title={titles[view].trim()} content={drafts[view]} onClose={() => setExporting(false)} />}
 
       {split ? (

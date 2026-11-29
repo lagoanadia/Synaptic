@@ -172,11 +172,11 @@ export default async function ReviewPage({
     // Only subjects from School-type (study) notebooks.
     where: { AND: [accessiblePursuits(userId), { loose: false }, { section: { study: true, OR: [{ kind: "study" }, { kind: null }] } }] },
     orderBy: [{ section: { order: "asc" } }, { createdAt: "asc" }],
-    select: { id: true, title: true, cover: true, contentSections: { orderBy: { order: "asc" }, select: { id: true, name: true } } },
+    select: { id: true, title: true, cover: true, contentSections: { orderBy: { order: "asc" }, select: { id: true, name: true, offMap: true } } },
   });
   const menu = (
     <ReviewMenu
-      folders={folders.map((f) => ({ id: f.id, title: f.title, cover: folderCover(f.id, f.cover) as FolderCover, units: f.contentSections }))}
+      folders={folders.map((f) => ({ id: f.id, title: f.title, cover: folderCover(f.id, f.cover) as FolderCover, units: f.contentSections.filter((u) => !u.offMap).map(({ id, name }) => ({ id, name })) }))}
       pursuitId={scope.kind === "pursuit" ? scope.pursuitId : null}
       unitId={scope.kind === "pursuit" ? (scope.unitId ?? null) : null}
     />

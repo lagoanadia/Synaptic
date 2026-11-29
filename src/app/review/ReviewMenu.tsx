@@ -1,9 +1,13 @@
 "use client";
 
 import Link, { useLinkStatus } from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useT } from "@/app/LangProvider";
+import { ask } from "@/app/ui/PopupHost";
+import { removeUnitBubble } from "@/app/pursuits/[id]/actions";
 import { FOLDER_COVERS, type FolderCover } from "@/lib/covers";
+import { TopicPicker } from "./TopicPicker";
 
 export type MenuFolder = { id: string; title: string; cover: FolderCover; units: { id: string; name: string }[] };
 
@@ -20,8 +24,26 @@ const short = (name: string) => {
 // sits on top (tap it to go back) and its units are circles below.
 export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder[]; pursuitId: string | null; unitId: string | null }) {
   const t = useT();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [inside, setInside] = useState<string | null>(pursuitId);
+  // Right-click a unit's circle: reset its exams (the AI reads the notes
+  // again and you pick the topics) or delete the bubble.
+  const [menu, setMenu] = useState<{ folderId: string; unit: { id: string; name: string }; x: number; y: number } | null>(null);
+  const [picker, setPicker] = useState<{ pursuitId: string; unitId: string } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [menu]);
+  async function deleteBubble(folderId: string, unit: { id: string; name: string }) {
+    setMenu(null);
+    if (!(await ask.confirm(t("¿Eliminar la burbuja {0}? Se borran sus exámenes y su mapa; podrás volver a añadirla desde su columna.", { 0: unit.name }), { danger: true, ok: t("Eliminar") }))) return;
+    await removeUnitBubble(folderId, unit.id);
+    if (unitId === unit.id) router.push(`/review?pursuit=${folderId}`);
+    else router.refresh();
+  }
   const folder = folders.find((f) => f.id === inside) ?? null;
   const color = (f: MenuFolder) => FOLDER_COVERS[f.cover] ?? "#8a8986";
   const dot = "relative grid size-9 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white shadow-[inset_0_-2px_0_rgba(0,0,0,.18)] transition-transform hover:scale-110";
@@ -58,7 +80,16 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
                 <Busy />
               </Link>
               {folder.units.map((u) => (
-                <Link key={u.id} href={`/review?pursuit=${folder.id}&unit=${u.id}`} title={u.name} aria-label={u.name} className={`${dot} bg-[#2383e2] ${ring(unitId === u.id)}`} style={drop()}>
+                <Link
+                  key={u.id}
+                  href={`/review?pursuit=${folder.id}&unit=${u.id}`}
+                  title={u.name}
+                  aria-label={u.name}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setMenu({ folderId: folder.id, unit: u, x: Math.max(12, r.left - 12 - 268), y: Math.max(12, Math.min(r.top - 40, window.innerHeight - 190)) });
+                  }} className={`${dot} bg-[#2383e2] ${ring(unitId === u.id)}`} style={drop()}>
                   {short(u.name)}
                   <Busy />
                 </Link>
@@ -78,6 +109,32 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
             </>
           )}
         </nav>
+      )}
+      {menu && (
+        <>
+          <button type="button" aria-label={t("Cerrar")} className="fixed inset-0 z-[70] cursor-default" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+          <div role="menu" className="fixed z-[71] flex w-[268px] flex-col rounded-2xl border border-[#33333a] bg-[#232328] p-1.5 text-white shadow-[0_12px_28px_rgba(0,0,0,.55)]" style={{ left: menu.x, top: menu.y }}>
+            <p className="px-3 pt-2 pb-1.5 text-[13.5px] font-extrabold">{menu.unit.name}</p>
+            <button type="button" role="menuitem" onClick={() => { setPicker({ pursuitId: menu.folderId, unitId: menu.unit.id }); setMenu(null); }} className="rounded-xl px-3 py-2 text-left hover:bg-[#2d2d34]">
+              <span className="block text-sm font-extrabold">{t("Reiniciar exámenes")}</span>
+              <span className="block text-[11.5px] text-[#9a9aa3]">{t("Lee tus apuntes otra vez y crea exámenes nuevos")}</span>
+            </button>
+            <button type="button" role="menuitem" onClick={() => void deleteBubble(menu.folderId, menu.unit)} className="rounded-xl px-3 py-2 text-left hover:bg-[#2d2d34]">
+              <span className="block text-sm font-extrabold text-[#ff7b72]">{t("Eliminar burbuja")}</span>
+              <span className="block text-[11.5px] text-[#9a9aa3]">{t("Quita {0} y sus exámenes", { 0: menu.unit.name })}</span>
+            </button>
+          </div>
+        </>
+      )}
+      {picker && (
+        <TopicPicker
+          scope={{ pursuitId: picker.pursuitId, unitId: picker.unitId }}
+          kind="exams"
+          replace
+          tone="dark"
+          onClose={() => setPicker(null)}
+          onDone={() => router.refresh()}
+        />
       )}
     </div>
   );
