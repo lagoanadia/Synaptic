@@ -88,7 +88,7 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
                   onContextMenu={(e) => {
                     e.preventDefault();
                     const r = e.currentTarget.getBoundingClientRect();
-                    setMenu({ folderId: folder.id, unit: u, x: Math.max(12, r.left - 12 - 268), y: Math.max(12, Math.min(r.top - 40, window.innerHeight - 190)) });
+                    setMenu({ folderId: folder.id, unit: u, x: Math.max(12, r.left - 12 - 100), y: Math.max(12, Math.min(r.top + r.height / 2 - 22, window.innerHeight - 64)) });
                   }} className={`${dot} bg-[#2383e2] ${ring(unitId === u.id)}`} style={drop()}>
                   {short(u.name)}
                   <Busy />
@@ -113,15 +113,30 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
       {menu && (
         <>
           <button type="button" aria-label={t("Cerrar")} className="fixed inset-0 z-[70] cursor-default" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
-          <div role="menu" className="fixed z-[71] flex w-[268px] flex-col rounded-2xl border border-[#33333a] bg-[#232328] p-1.5 text-white shadow-[0_12px_28px_rgba(0,0,0,.55)]" style={{ left: menu.x, top: menu.y }}>
-            <p className="px-3 pt-2 pb-1.5 text-[13.5px] font-extrabold">{menu.unit.name}</p>
-            <button type="button" role="menuitem" onClick={() => { setPicker({ pursuitId: menu.folderId, unitId: menu.unit.id }); setMenu(null); }} className="rounded-xl px-3 py-2 text-left hover:bg-[#2d2d34]">
-              <span className="block text-sm font-extrabold">{t("Reiniciar exámenes")}</span>
-              <span className="block text-[11.5px] text-[#9a9aa3]">{t("Lee tus apuntes otra vez y crea exámenes nuevos")}</span>
+          <div role="menu" aria-label={menu.unit.name} className="fixed z-[71] flex items-center gap-1 rounded-full border border-[#33333a] bg-[#232328] p-1 text-white shadow-[0_8px_22px_rgba(0,0,0,.5)]" style={{ left: menu.x, top: menu.y }}>
+            <button
+              type="button"
+              role="menuitem"
+              title={t("Reiniciar exámenes")}
+              aria-label={t("Reiniciar exámenes")}
+              onClick={() => { setPicker({ pursuitId: menu.folderId, unitId: menu.unit.id }); setMenu(null); }}
+              className="grid size-10 place-items-center rounded-full hover:bg-[#33333b]"
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" />
+              </svg>
             </button>
-            <button type="button" role="menuitem" onClick={() => void deleteBubble(menu.folderId, menu.unit)} className="rounded-xl px-3 py-2 text-left hover:bg-[#2d2d34]">
-              <span className="block text-sm font-extrabold text-[#ff7b72]">{t("Eliminar burbuja")}</span>
-              <span className="block text-[11.5px] text-[#9a9aa3]">{t("Quita {0} y sus exámenes", { 0: menu.unit.name })}</span>
+            <button
+              type="button"
+              role="menuitem"
+              title={t("Eliminar burbuja")}
+              aria-label={t("Eliminar burbuja")}
+              onClick={() => void deleteBubble(menu.folderId, menu.unit)}
+              className="grid size-10 place-items-center rounded-full text-[#ff7b72] hover:bg-[#33333b]"
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              </svg>
             </button>
           </div>
         </>
