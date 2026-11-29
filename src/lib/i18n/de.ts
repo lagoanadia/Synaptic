@@ -1315,4 +1315,9 @@ export const de: Record<string, string> = {
   "Quitar la marca": "Markierung entfernen",
   "Marcar completa": "Als abgeschlossen markieren",
   "Ya hice el examen de {0}: cuenta como completa": "Ich habe die Prüfung für {0} schon gemacht: zählt als abgeschlossen",
+  "¿Reiniciar los exámenes de {0}? Todos sus conceptos vuelven a empezar.": "Die Prüfungen von {0} zurücksetzen? Alle Konzepte fangen neu an.",
+  "¿Quitar {0} del mapa? Se borran sus conceptos y su progreso; podrás volver a añadirla desde su columna.": "{0} von der Karte nehmen? Seine Konzepte und sein Fortschritt werden gelöscht; du kannst es über seine Spalte wieder hinzufügen.",
+  "Reiniciar exámenes": "Prüfungen zurücksetzen",
+  "Quitar del mapa": "Von der Karte nehmen",
+  "Añadir {0} al mapa": "{0} zur Karte hinzufügen",
 };

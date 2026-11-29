@@ -267,6 +267,10 @@ model PursuitContentSection {
   // never touched, so unmarking brings the real progress back.
   completedAt DateTime?
 
+  // Taken off the map by hand: its concept maps are deleted and none is made
+  // again from its notes until it's added back (then it starts from scratch).
+  offMap Boolean @default(false)
+
   @@unique([pursuitId, name])
 }
 

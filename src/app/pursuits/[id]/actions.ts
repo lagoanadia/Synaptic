@@ -1386,6 +1386,41 @@ export async function setUnitDone(pursuitId: string, sectionId: string, done: bo
   revalidatePath(`/pursuits/${pursuitId}`);
 }
 
+// Right-click a unit on the map → "Quitar del mapa": its concept maps (and
+// the progress on them) go, and it stays off the map until added back.
+export async function removeUnitFromMap(pursuitId: string, sectionId: string) {
+  await requireAccess(pursuitId);
+  const unit = await prisma.pursuitContentSection.findFirst({ where: { id: sectionId, pursuitId }, select: { id: true } });
+  if (!unit) return;
+  await prisma.$transaction([
+    prisma.conceptMap.deleteMany({ where: { pursuitId, unitId: sectionId } }),
+    prisma.pursuitContentSection.update({ where: { id: sectionId }, data: { offMap: true, completedAt: null } }),
+  ]);
+  revalidatePath(`/pursuits/${pursuitId}`);
+}
+
+// The unit's map icon on the board: back on the map, made again from its
+// notes (after the response: it calls the AI), so its exams start over.
+export async function addUnitToMap(pursuitId: string, sectionId: string) {
+  const { session } = await requireAccess(pursuitId);
+  const done = await prisma.pursuitContentSection.updateMany({ where: { id: sectionId, pursuitId }, data: { offMap: false } });
+  if (done.count === 0) return;
+  mapLater(session.user.id, pursuitId, [sectionId]);
+  revalidatePath(`/pursuits/${pursuitId}`);
+}
+
+// Right-click a unit on the map → "Reiniciar exámenes": every concept of the
+// unit is new again (checks, attempts and feedback cleared) and the
+// "already done" tick comes off. The concepts themselves stay.
+export async function resetUnitExams(pursuitId: string, sectionId: string) {
+  await requireAccess(pursuitId);
+  await prisma.$transaction([
+    prisma.concept.updateMany({ where: { map: { pursuitId, unitId: sectionId } }, data: { status: "NEW", statusAt: null, attempt: null, feedback: null } }),
+    prisma.pursuitContentSection.updateMany({ where: { id: sectionId, pursuitId }, data: { completedAt: null } }),
+  ]);
+  revalidatePath(`/pursuits/${pursuitId}`);
+}
+
 export async function renameUnit(pursuitId: string, sectionId: string, name: string): Promise<{ error: string | null }> {
   const t = await getT();
   await requireAccess(pursuitId);

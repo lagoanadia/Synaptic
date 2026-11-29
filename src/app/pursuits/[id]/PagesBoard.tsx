@@ -5,7 +5,7 @@ import { ask } from "@/app/ui/PopupHost";
 import { useT } from "@/app/LangProvider";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
-import { createContentSection, deleteContentSection, listClassroomFiles, movePage, renamePage, renameUnit, reorderPages, setUnitClassroom } from "./actions";
+import { addUnitToMap, createContentSection, deleteContentSection, listClassroomFiles, movePage, renamePage, renameUnit, reorderPages, setUnitClassroom } from "./actions";
 import { useRouter } from "next/navigation";
 import { ImportSlides } from "./ImportSlides";
 import { unitCode } from "@/lib/slides";
@@ -23,7 +23,8 @@ export type PageCard = {
   sectionId: string | null;
   date: string;
 };
-type Unit = { id: string; name: string; classroomUnit: string | null };
+// offMap: taken off the map by hand (its column shows the map icon to add it back).
+type Unit = { id: string; name: string; classroomUnit: string | null; offMap?: boolean };
 
 
 // One column per unit, one card per page; drag a card to another column
@@ -77,7 +78,7 @@ export function PagesBoard({
     });
   }
 
-  const columns: (Unit | { id: null; name: string; classroomUnit: null })[] = [
+  const columns: (Unit | { id: null; name: string; classroomUnit: null; offMap?: undefined })[] = [
     ...units,
     { id: null, name: none, classroomUnit: null },
   ];
@@ -224,6 +225,22 @@ export function PagesBoard({
                   <UnitName pursuitId={pursuitId} id={col.id} name={col.name} />
                 ) : (
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold">{col.name}</span>
+                )}
+                {study && col.id && col.offMap && (
+                  <button
+                    type="button"
+                    onClick={() => startTransition(async () => {
+                      await addUnitToMap(pursuitId, col.id!);
+                      router.refresh();
+                    })}
+                    title={t("Añadir {0} al mapa", { 0: col.name })}
+                    aria-label={t("Añadir {0} al mapa", { 0: col.name })}
+                    className="grid size-6 shrink-0 place-items-center rounded text-ink-faint hover:bg-white hover:text-ink"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7zM9 4v13M15 7v13" />
+                    </svg>
+                  </button>
                 )}
                 <ColumnMenu
                   name={col.name}

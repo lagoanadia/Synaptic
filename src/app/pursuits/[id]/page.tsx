@@ -328,7 +328,7 @@ export default async function PursuitPage({
       content[b.id] = (
         <PagesBoard
           pursuitId={pursuit.id}
-          units={pursuit.contentSections.map((u) => ({ id: u.id, name: u.name, classroomUnit: u.classroomUnit }))}
+          units={pursuit.contentSections.map((u) => ({ id: u.id, name: u.name, classroomUnit: u.classroomUnit, offMap: u.offMap }))}
           cardStats={unitCardStats(cardUnits)}
           cards={pageCards}
           classroomCourseId={pursuit.classroomEnabled ? pursuit.classroomCourseId : null}

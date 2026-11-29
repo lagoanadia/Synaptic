@@ -35,8 +35,10 @@ export async function refreshUnitMap(userId: string, pursuitId: string, unitId: 
 
   const [source, unit] = await Promise.all([
     unitSource(pursuitId, unitId),
-    unitId ? prisma.pursuitContentSection.findFirst({ where: { id: unitId, pursuitId }, select: { name: true } }) : null,
+    unitId ? prisma.pursuitContentSection.findFirst({ where: { id: unitId, pursuitId }, select: { name: true, offMap: true } }) : null,
   ]);
+  // Taken off the map by hand: stays off until it's added back.
+  if (unit?.offMap) return;
   if (source.length < MIN_NEW_CHARS) return;
 
   const existing = await prisma.conceptMap.findFirst({
@@ -142,6 +144,8 @@ export async function addNamedConcept(
       : await prisma.conceptMap.findFirst({ where: { pursuitId, unitId: where.unitId, sourceKind: "auto" }, select: { id: true, unitId: true, language: true } });
   if (!map && "unitId" in where) {
     const unit = where.unitId ? await prisma.pursuitContentSection.findFirst({ where: { id: where.unitId, pursuitId }, select: { name: true } }) : null;
+    // Adding a concept by hand puts a unit that was taken off the map back on it.
+    if (where.unitId) await prisma.pursuitContentSection.updateMany({ where: { id: where.unitId, pursuitId, offMap: true }, data: { offMap: false } });
     map = await prisma.conceptMap.create({
       data: { pursuitId, unitId: where.unitId, title: unit?.name ?? "General", sourceKind: "auto", sourceRef: "Tus apuntes", sourceText: "", language: "Español" },
       select: { id: true, unitId: true, language: true },

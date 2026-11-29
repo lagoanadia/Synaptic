@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useOpenTab } from "./tabs";
 import { useT } from "@/app/LangProvider";
-import { setUnitDone } from "@/app/pursuits/[id]/actions";
+import { removeUnitFromMap, resetUnitExams, setUnitDone } from "@/app/pursuits/[id]/actions";
+import { ask } from "@/app/ui/PopupHost";
 import type { PathUnit, SubjectPath } from "@/lib/blockData";
 
 const DONE = 0.999;
@@ -47,6 +48,31 @@ export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: 
       setBusy(null);
     });
   };
+  // Right-click a unit: tick it, reset its exams, or take it off the map.
+  const [menu, setMenu] = useState<{ u: PathUnit; x: number; y: number } | null>(null);
+  const run = (u: PathUnit, job: () => Promise<void>) => {
+    setMenu(null);
+    setBusy(u.id);
+    start(async () => {
+      await job();
+      router.refresh();
+      setBusy(null);
+    });
+  };
+  useEffect(() => {
+    if (!menu) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [menu]);
+  const resetExams = async (u: PathUnit) => {
+    setMenu(null);
+    if (await ask.confirm(t("¿Reiniciar los exámenes de {0}? Todos sus conceptos vuelven a empezar.", { 0: u.label }), { danger: true, ok: t("Reiniciar") })) run(u, () => resetUnitExams(p.id, u.id));
+  };
+  const takeOff = async (u: PathUnit) => {
+    setMenu(null);
+    if (await ask.confirm(t("¿Quitar {0} del mapa? Se borran sus conceptos y su progreso; podrás volver a añadirla desde su columna.", { 0: u.label }), { danger: true, ok: t("Quitar") })) run(u, () => removeUnitFromMap(p.id, u.id));
+  };
   // Only real units (UD1, UD2…) count and can be "now"; Entregas and
   // General show on the path but aren't units.
   const real = p.units.filter((u) => u.unit);
@@ -69,7 +95,14 @@ export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: 
       </div>
       <div className="grid gap-y-4 pb-1" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {p.units.map((u, i) => (
-          <div key={u.id} className="group relative min-w-0">
+          <div
+            key={u.id}
+            className="group relative min-w-0"
+            onContextMenu={u.canMark ? (e) => {
+              e.preventDefault();
+              setMenu({ u, x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 150) });
+            } : undefined}
+          >
             {i % cols !== 0 && (
               <span
                 aria-hidden
@@ -98,6 +131,25 @@ export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: 
           </div>
         ))}
       </div>
+      {menu && (
+        <>
+          <button type="button" aria-label={t("Cerrar")} className="fixed inset-0 z-40 cursor-default" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+          <div role="menu" className="fixed z-50 flex w-56 flex-col rounded-lg bg-white p-1 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]" style={{ left: menu.x, top: menu.y }}>
+            <span className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold text-ink-faint">{menu.u.name}</span>
+            {(menu.u.marked || menu.u.pct < DONE) && (
+              <button type="button" role="menuitem" onClick={() => run(menu.u, () => setUnitDone(p.id, menu.u.id, !menu.u.marked))} className="rounded-md px-2.5 py-1.5 text-left hover:bg-chip">
+                {menu.u.marked ? t("Quitar la marca") : t("Marcar completa")}
+              </button>
+            )}
+            <button type="button" role="menuitem" onClick={() => void resetExams(menu.u)} className="rounded-md px-2.5 py-1.5 text-left hover:bg-chip">
+              {t("Reiniciar exámenes")}
+            </button>
+            <button type="button" role="menuitem" onClick={() => void takeOff(menu.u)} className="rounded-md px-2.5 py-1.5 text-left text-red-600 hover:bg-chip">
+              {t("Quitar del mapa")}
+            </button>
+          </div>
+        </>
+      )}
       <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-3.5 text-[13px]">
         {now ? (
           <>
