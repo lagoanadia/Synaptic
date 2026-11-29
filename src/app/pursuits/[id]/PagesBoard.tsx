@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
 import { addUnitToMap, createContentSection, deleteContentSection, listClassroomFiles, movePage, renamePage, renameUnit, reorderPages, setUnitClassroom } from "./actions";
 import { useRouter } from "next/navigation";
+import { MapIcon } from "@/app/icons";
 import { ImportSlides } from "./ImportSlides";
 import { unitCode } from "@/lib/slides";
 
@@ -237,9 +238,7 @@ export function PagesBoard({
                     aria-label={t("Añadir {0} al mapa", { 0: col.name })}
                     className="grid size-6 shrink-0 place-items-center rounded text-ink-faint hover:bg-white hover:text-ink"
                   >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7zM9 4v13M15 7v13" />
-                    </svg>
+                    <MapIcon size={15} />
                   </button>
                 )}
                 <ColumnMenu
