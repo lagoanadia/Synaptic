@@ -1463,7 +1463,7 @@ export async function addToMap(
     : page.dumpId
       ? await prisma.brainDump.findFirst({ where: { id: page.dumpId, pursuitId }, select: { sectionId: true } })
       : null;
-  const r = await addNamedConcept(session.user.id, pursuitId, { unitId: row?.sectionId ?? null }, text);
+  const r = await addNamedConcept(session.user.id, pursuitId, { unitId: row?.sectionId ?? null }, text, true);
   return r.error === null ? { error: null, href: `/pursuits/${pursuitId}/learn/${r.mapId}?c=${r.conceptId}` } : { error: r.error };
 }
 

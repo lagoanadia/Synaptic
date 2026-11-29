@@ -19,6 +19,16 @@ describe("termMatches", () => {
   });
 });
 
+describe("termMatches with file names and annotations", () => {
+  it("marks application.yml and @RestController", () => {
+    const text = "Edita application.yml y anota con @RestController la clase";
+    expect(termMatches(text, ["application.yml", "@RestController"], new Set())).toEqual([
+      { from: 6, to: 21, index: 0 },
+      { from: 34, to: 49, index: 1 },
+    ]);
+  });
+});
+
 describe("termFromTitle", () => {
   const notes = "La herencia permite reutilizar. Una GUI es la interfaz gráfica del programa.";
   it("finds the title, or a part of it, as written in the notes", () => {

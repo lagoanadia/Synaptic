@@ -123,6 +123,10 @@ export async function addNamedConcept(
   pursuitId: string,
   where: { mapId: string } | { unitId: string | null },
   text: string,
+  // The text was selected in a page: it is the word as the notes write it, so
+  // it's the concept's term (what gets the dotted underline) whatever the AI
+  // says, and even if the page hasn't been saved with it yet.
+  inPage = false,
 ): Promise<{ error: string } | { error: null; mapId: string; conceptId: string }> {
   const name = text.replace(/\s+/g, " ").trim().slice(0, 80);
   if (name.length < 2) return { error: "Selecciona una palabra o frase" };
@@ -147,9 +151,13 @@ export async function addNamedConcept(
 
   const same = await prisma.concept.findFirst({
     where: { mapId: map.id, OR: [{ title: { equals: name, mode: "insensitive" } }, { term: { equals: name, mode: "insensitive" } }] },
-    select: { id: true },
+    select: { id: true, term: true },
   });
-  if (same) return { error: null, mapId: map.id, conceptId: same.id };
+  if (same) {
+    // Added earlier without a term (so no underline in the page): now it has one.
+    if (inPage && !same.term) await prisma.concept.update({ where: { id: same.id }, data: { term: name } });
+    return { error: null, mapId: map.id, conceptId: same.id };
+  }
 
   const budget = await aiBudget(userId, pursuit.owner.email);
   const limited = await budget.check();
@@ -159,7 +167,7 @@ export async function addNamedConcept(
   await budget.charge();
   const order = await prisma.concept.count({ where: { mapId: map.id, parentId: null } });
   const row = await prisma.concept.create({
-    data: { mapId: map.id, order, title: c.title, term: c.term, summary: c.summary, explanation: c.explanation, excerpt: c.excerpt, excerptFrom: c.excerptFrom },
+    data: { mapId: map.id, order, title: c.title, term: inPage ? name : c.term, summary: c.summary, explanation: c.explanation, excerpt: c.excerpt, excerptFrom: c.excerptFrom },
   });
   revalidatePath(`/pursuits/${pursuitId}`);
   return { error: null, mapId: map.id, conceptId: row.id };
