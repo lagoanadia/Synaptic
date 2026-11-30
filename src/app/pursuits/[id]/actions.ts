@@ -19,6 +19,8 @@ import { parseOrganizeResponse } from "@/lib/organize";
 import { parseJsonLoosely } from "@/lib/json";
 import { MAX_VISION_IMAGES } from "@/lib/visionLimits";
 import { CARD_STYLE, MAX_CARDS_PER_NOTE } from "@/lib/curateCards";
+import { writeConceptQuiz } from "@/lib/internalizeAi";
+import type { QuizQuestion } from "@/lib/conceptQuiz";
 import { askJson, chat, languageRule, TEXT_MODEL, VISION_MODEL, createJsonCompletion } from "@/lib/ai";
 import { parseFlashcardsResponse } from "@/lib/flashcards";
 import { computeNextReview, dueDateAfter } from "@/lib/sm2";
@@ -1701,4 +1703,24 @@ export async function reorganizeFromScratch(pursuitId: string, dumpId: string): 
   }
   revalidatePath(`/pursuits/${pursuitId}/dump/${dumpId}`);
   return { error: null };
+}
+
+// "Quiz de esta página": a quick exam on just this page (e.g. the topic
+// written in class today), written by the AI from the page itself.
+export async function makePageQuiz(pursuitId: string, dumpId: string): Promise<{ error: string | null; questions?: QuizQuestion[] }> {
+  const t = await getT();
+  const { session } = await requireAccess(pursuitId);
+  const dump = await prisma.brainDump.findFirst({ where: { id: dumpId, pursuitId }, select: { content: true, notes: { take: 1, select: { content: true } } } });
+  if (!dump) return { error: t("Página no encontrada") };
+  // The organized version when there is one (cleaner), else the page.
+  const text = (dump.notes[0]?.content || dump.content || "").trim();
+  if (text.length < 80) return { error: t("Escribe un poco más en la página para poder hacer un quiz") };
+  const { title, body } = splitTitle(text);
+  const budget = await aiBudget(session.user.id, session.user.email);
+  const limited = await budget.check();
+  if (limited) return { error: limited };
+  const questions = await writeConceptQuiz({ title: title ?? t("esta página"), explanation: body.slice(0, 2500), excerpt: null }, [], body, "Español", 8);
+  if (questions.length < 3) return { error: t("No he podido escribir el examen — inténtalo de nuevo") };
+  await budget.charge();
+  return { error: null, questions };
 }

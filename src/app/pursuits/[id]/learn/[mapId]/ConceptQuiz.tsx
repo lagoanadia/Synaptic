@@ -18,6 +18,7 @@ export function ConceptQuiz({
   auto = false,
   onFinish,
   reviewHref,
+  load,
 }: {
   conceptId: string;
   startRef: React.RefObject<HTMLButtonElement | null>;
@@ -29,6 +30,8 @@ export function ConceptQuiz({
   onFinish?: (passed: boolean, status: Status | null) => void;
   // Repasar for this unit, offered when the exam didn't go well.
   reviewHref?: string;
+  // Questions from elsewhere (a page's quiz): nothing is recorded on a concept.
+  load?: () => Promise<{ error: string | null; questions?: QuizQuestion[] }>;
 }) {
   const t = useT();
   const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
@@ -49,9 +52,9 @@ export function ConceptQuiz({
   async function start() {
     setLoading(true);
     setError(null);
-    const r = await makeConceptQuiz(conceptId);
+    const r = load ? await load() : await makeConceptQuiz(conceptId);
     setLoading(false);
-    if (r.error !== null) return setError(r.error);
+    if (r.error !== null || !r.questions) return setError(r.error ?? t("Inténtalo de nuevo"));
     setQuestions(r.questions);
     setI(0);
     setAnswer(null);
@@ -91,6 +94,10 @@ export function ConceptQuiz({
     if (i + 1 < questions.length) setI(i + 1);
     else {
       const correct = results.filter(Boolean).length;
+      if (load) {
+        setFinal({ status: null });
+        return;
+      }
       setSaving(true);
       recordConceptQuiz(conceptId, correct, questions.length).then((r) => {
         setSaving(false);

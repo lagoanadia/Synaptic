@@ -507,6 +507,11 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
               </button>
             )
           )}
+          {dump && (
+            <Link href={`/pursuits/${pursuit.id}/dump/${dump.id}/quiz`} title={t("Quiz de esta página")} aria-label={t("Quiz de esta página")} className={`${icon} w-auto px-2 text-[13px] font-bold`}>
+              {t("Quiz")}
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setSplit((s) => !s)}

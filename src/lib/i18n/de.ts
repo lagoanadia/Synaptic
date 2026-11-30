@@ -1349,4 +1349,7 @@ export const de: Record<string, string> = {
   "Letra más grande": "Größere Schrift",
   "Reconocido como": "Erkannt als",
   "Reemplazar por el texto": "Durch den Text ersetzen",
+  "Quiz de esta página": "Quiz zu dieser Seite",
+  "Escribe un poco más en la página para poder hacer un quiz": "Schreib etwas mehr auf die Seite für ein Quiz",
+  "esta página": "diese Seite",
 };

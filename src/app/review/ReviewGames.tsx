@@ -19,7 +19,7 @@ const useMounted = () => useSyncExternalStore(noop, () => true, () => false);
 
 // The game's own palette: four vibrant tiles on a dark board.
 const VIB = ["#ff6b57", "#8b5cf6", "#14b8a6", "#f5b82e"];
-const SECONDS = 20;
+const SECONDS = 40;
 
 // testId: taking a saved test again (its score is recorded). saveAs: what a
 // new test would be saved as (name and folder/unit) from the summary.
