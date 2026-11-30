@@ -272,7 +272,8 @@ export async function updateBrainDump(
   }
 
   const content = formData.get("content");
-  const text = typeof content === "string" ? content.trim() : "";
+  // A form sends line breaks as \r\n; pages are stored with \n.
+  const text = typeof content === "string" ? content.replace(/\r\n?/g, "\n").trim() : "";
   if (!text) {
     return { error: t("Escribe algo primero") };
   }
