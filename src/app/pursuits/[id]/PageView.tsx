@@ -44,6 +44,8 @@ type Props = {
   slides: { decks: { name: string; url: string }[]; classroomCourseId: string | null; classroomUnit: string | null };
   // The handwritten version changed after it was organized.
   stale?: boolean;
+  // For the PDF cover: subject, unit, your name, the folder's colour.
+  exportInfo?: { subject: string; unit: string | null; author: string | null; tint: string };
   terms: TermHint[];
 };
 
@@ -68,7 +70,7 @@ const SaveIcon = () => (
 // A page, editable in place. Top right, icons only: organized ✦ /
 // original ✎, the slides split, save (Ctrl+S; a ✓ shows for a moment),
 // and ⋯ for the rest.
-export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: staleAtLoad = false }: Props) {
+export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: staleAtLoad = false, exportInfo }: Props) {
   const t = useT();
   const router = useRouter();
   const [view, setView] = useState<"organized" | "original">(note ? "organized" : "original");
@@ -601,7 +603,7 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
           }}
         />
       )}
-      {exporting && <ExportPdfDialog title={titles[view].trim()} content={drafts[view]} onClose={() => setExporting(false)} />}
+      {exporting && <ExportPdfDialog title={titles[view].trim()} content={drafts[view]} info={exportInfo} onClose={() => setExporting(false)} />}
 
       {split ? (
         <SlidePanel
