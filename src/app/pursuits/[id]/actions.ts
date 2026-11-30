@@ -1724,3 +1724,24 @@ export async function makePageQuiz(pursuitId: string, dumpId: string): Promise<{
   await budget.charge();
   return { error: null, questions };
 }
+
+// "+ Página" → "Importar PDF": the PDF's text becomes a page, the AI turns
+// it into notes straight away (and, as with any organized page, its key
+// concepts go to the map).
+export async function importPdfPage(pursuitId: string, sectionId: string | null, name: string, text: string): Promise<{ error: string | null; dumpId?: string }> {
+  const t = await getT();
+  const { session } = await requireAccess(pursuitId);
+  // Without the reader's page marks ("[p3]").
+  const body = text.replace(/\[p\d+\]\s*/g, "").trim().slice(0, 40000);
+  if (body.length < 40) return { error: t("No he podido leer texto en ese PDF") };
+  const section = sectionId ? await prisma.pursuitContentSection.findFirst({ where: { id: sectionId, pursuitId }, select: { id: true } }) : null;
+  const title = name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 120) || "PDF";
+  const content = `# ${title}\n\n${body}`;
+  const dump = await prisma.brainDump.create({
+    data: { pursuitId, authorId: session.user.id, content, lineAuthorIds: content.split("\n").map(() => session.user.id), sectionId: section?.id ?? null },
+    select: { id: true },
+  });
+  const r = await organizeDumps(pursuitId, [dump.id]);
+  // Even if the AI couldn't organize it now, the page with the text is there.
+  return { error: r.error, dumpId: dump.id };
+}
