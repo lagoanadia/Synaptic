@@ -1367,4 +1367,13 @@ export const de: Record<string, string> = {
   "Curso · fecha": "Kurs · Datum",
   "Centro": "Schule",
   "Índice con los títulos": "Inhalt aus den Überschriften",
+  "Leyendo el PDF…": "PDF wird gelesen…",
+  "Leyendo la página {0} de {1}…": "Seite {0} von {1} wird gelesen…",
+  "Pasándolo a apuntes y sacando los conceptos clave…": "Wird zu Notizen und Schlüsselbegriffen…",
+  "No he podido leer ese PDF": "Das PDF konnte nicht gelesen werden",
+  "No he podido leer texto en ese PDF": "Im PDF konnte kein Text gelesen werden",
+  "Escribir una nota": "Notiz schreiben",
+  "Una página en blanco": "Eine leere Seite",
+  "Importar PDF": "PDF importieren",
+  "La IA lo pasa a apuntes y saca los conceptos clave": "Die KI macht daraus Notizen und Schlüsselbegriffe",
 };

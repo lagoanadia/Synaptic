@@ -1367,4 +1367,13 @@ export const en: Record<string, string> = {
   "Curso · fecha": "Year · date",
   "Centro": "School",
   "Índice con los títulos": "Contents from the headings",
+  "Leyendo el PDF…": "Reading the PDF…",
+  "Leyendo la página {0} de {1}…": "Reading page {0} of {1}…",
+  "Pasándolo a apuntes y sacando los conceptos clave…": "Turning it into notes and finding the key concepts…",
+  "No he podido leer ese PDF": "Couldn't read that PDF",
+  "No he podido leer texto en ese PDF": "Couldn't read any text in that PDF",
+  "Escribir una nota": "Write a note",
+  "Una página en blanco": "A blank page",
+  "Importar PDF": "Import PDF",
+  "La IA lo pasa a apuntes y saca los conceptos clave": "The AI turns it into notes and finds the key concepts",
 };

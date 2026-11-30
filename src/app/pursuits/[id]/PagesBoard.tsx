@@ -1,5 +1,6 @@
 "use client";
 
+import { NewPageMenu } from "./NewPageMenu";
 import { Select } from "@/app/ui/Select";
 import { ask } from "@/app/ui/PopupHost";
 import { useT } from "@/app/LangProvider";
@@ -366,12 +367,7 @@ export function PagesBoard({
                 </Link>
               ))}
 
-              <Link
-                href={`/pursuits/${pursuitId}/dump/new${col.id ? `?section=${col.id}` : ""}`}
-                className="rounded-md px-1.5 py-1 text-sm text-ink-faint hover:bg-white/70 hover:text-ink"
-              >
-                {t("+ Página")}
-              </Link>
+              <NewPageMenu pursuitId={pursuitId} sectionId={col.id ?? null} className="w-full rounded-md px-1.5 py-1 text-left text-sm text-ink-faint hover:bg-white/70 hover:text-ink" />
             </section>
           );
         })}
