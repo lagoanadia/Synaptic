@@ -27,7 +27,7 @@ const DAILY_CAP = 8;
 export default async function ReviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ section?: string; pursuit?: string; unit?: string; practice?: string; test?: string; concepts?: string; back?: string; page?: string }>;
+  searchParams: Promise<{ section?: string; pursuit?: string; unit?: string; practice?: string; test?: string; concepts?: string; back?: string; page?: string; fallos?: string }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/");
@@ -43,6 +43,15 @@ export default async function ReviewPage({
 
   // Concepts picked on a unit's map ("Elegir conceptos"): a quiz on just
   // those — each one's definition, pick its name.
+  // "Examen de fallos": the questions of one subject you still have wrong.
+  if (params.fallos) {
+    const rows = await prisma.quizMiss.findMany({ where: { userId, pursuitId: params.fallos, streak: { lt: 2 }, }, orderBy: { updatedAt: "asc" }, take: 20, select: { item: true } });
+    const ok = await prisma.pursuit.count({ where: { AND: [accessiblePursuits(userId), { id: params.fallos }] } });
+    if (!ok) redirect("/review/fallos");
+    const items = shuffle(rows.map((r) => r.item as unknown as LearnItem));
+    return <ReviewGames key={`fallos-${params.fallos}-${items.length}`} backHref="/review/fallos" items={items} />;
+  }
+
   // A page's own quiz, Kahoot-style: questions written from just that page
   // (the topic of today's class), 4 options each.
   if (params.page) {

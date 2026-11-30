@@ -80,7 +80,12 @@ export default async function TestsPage() {
           </Link>{" "}
           / <span className="text-ink-muted">{t("Mis tests")}</span>
         </nav>
-        <h1 className="text-[2rem] font-bold tracking-tight">{t("Mis tests")}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="flex-1 text-[2rem] font-bold tracking-tight">{t("Mis tests")}</h1>
+          <Link href="/review/fallos" className="rounded-full bg-[#fdebec] px-3.5 py-1.5 text-sm font-bold text-[#c53030] hover:brightness-95 dark:bg-[#3d2629] dark:text-[#ff9b94]">
+            {t("Mis fallos")}
+          </Link>
+        </div>
       </div>
 
       {/* Only when some notes still have no questions. */}

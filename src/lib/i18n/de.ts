@@ -1353,4 +1353,8 @@ export const de: Record<string, string> = {
   "Escribe un poco más en la página para poder hacer un quiz": "Schreib etwas mehr auf die Seite für ein Quiz",
   "esta página": "diese Seite",
   "Quiz de una página": "Quiz zu einer Seite",
+  "Mis fallos": "Meine Fehler",
+  "Aún no hay fallos: los que tengas en Repasar aparecerán aquí para corregirlos.": "Noch keine Fehler: die aus dem Wiederholen erscheinen hier zum Korrigieren.",
+  "Examen de fallos": "Fehlertest",
+  "Sin fallos pendientes 🎉": "Keine offenen Fehler 🎉",
 };

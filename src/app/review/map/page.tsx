@@ -45,6 +45,9 @@ export default async function ReviewMapPage() {
     <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-5 px-6 py-8 sm:px-12">
       <header className="flex items-center gap-4">
         <h1 className="flex-1 text-3xl font-extrabold tracking-tight">{t("Mapa")}</h1>
+        <Link href="/review/fallos" className="rounded-full bg-[#fdebec] px-3.5 py-1.5 text-sm font-bold text-[#c53030] hover:brightness-95 dark:bg-[#3d2629] dark:text-[#ff9b94]">
+          {t("Mis fallos")}
+        </Link>
         <Wardrobe light />
       </header>
 

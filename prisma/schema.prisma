@@ -59,6 +59,7 @@ model User {
 
   ownedPursuits Pursuit[]
   savedTests    SavedTest[]
+  quizMisses    QuizMiss[]
   memberships   PursuitMember[]
   pursuitTags   PursuitTag[]
   sections      Section[]
@@ -869,4 +870,25 @@ model SavedTest {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+// "Mis fallos": every Repasar question you got wrong, kept apart to correct.
+// streak counts right answers in a row since; at 2 it's corrected and leaves
+// the mistakes exam (it stays visible, green, for a few days).
+model QuizMiss {
+  id        String   @id @default(cuid())
+  // The question's own id (a card, a concept, a page question).
+  key       String
+  pursuitId String
+  item      Json
+  streak    Int      @default(0)
+  misses    Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([userId, pursuitId])
 }

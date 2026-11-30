@@ -1,5 +1,6 @@
 "use client";
 
+import { recordRound } from "./misses";
 import { STARS_EVENT, Wardrobe } from "./Wardrobe";
 import { earnStars } from "./wardrobe";
 import { useT } from "@/app/LangProvider";
@@ -201,6 +202,8 @@ function report(items: LearnItem[], misses: Record<string, number>) {
   earnStars(items.filter((i) => !misses[i.id]).length, items.length)
     .then((stars) => stars !== null && window.dispatchEvent(new CustomEvent(STARS_EVENT, { detail: stars })))
     .catch(() => {});
+  // Wrong ones go to "Mis fallos"; right ones that were there move on.
+  recordRound(items.map((item) => ({ item, missed: (misses[item.id] ?? 0) > 0 }))).catch(() => {});
   for (const item of items) {
     const m = misses[item.id] ?? 0;
     if (item.kind === "card") reviewFlashcard(item.pursuitId, item.id, qualityFor(m)).catch(() => {});

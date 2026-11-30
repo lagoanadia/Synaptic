@@ -1353,4 +1353,8 @@ export const en: Record<string, string> = {
   "Escribe un poco más en la página para poder hacer un quiz": "Write a bit more on the page to get a quiz",
   "esta página": "this page",
   "Quiz de una página": "Quiz on one page",
+  "Mis fallos": "My mistakes",
+  "Aún no hay fallos: los que tengas en Repasar aparecerán aquí para corregirlos.": "No mistakes yet: the ones you make in Review will show up here to correct.",
+  "Examen de fallos": "Mistakes exam",
+  "Sin fallos pendientes 🎉": "No mistakes left 🎉",
 };
