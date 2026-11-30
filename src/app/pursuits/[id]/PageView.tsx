@@ -163,6 +163,13 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
     }
   }
 
+  // What's on screen right now: a save that finishes after you kept typing
+  // must not mark the newer text as saved.
+  const latest = useRef({ drafts, titles });
+  useEffect(() => {
+    latest.current = { drafts, titles };
+  });
+
   // Saves one version; an error message or null.
   async function persist(v: "organized" | "original"): Promise<string | null> {
     const text = withTitle(titles[v], drafts[v]);
@@ -177,7 +184,8 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
     if (r.error) return r.error;
     if (r.updatedAt) versions.current[v] = r.updatedAt;
     setSavedBodies((b) => ({ ...b, [v]: drafts[v] }));
-    setDirty((d) => ({ ...d, [v]: false }));
+    const unchanged = latest.current.drafts[v] === drafts[v] && latest.current.titles[v] === titles[v];
+    setDirty((d) => ({ ...d, [v]: !unchanged }));
     return null;
   }
 
@@ -232,6 +240,46 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [anyDirty]);
+
+  // Autosave: a few seconds after you stop typing, at least every 2 minutes
+  // while you keep going, and when you switch away from the tab. Quiet: no
+  // list tidy-up under your cursor (Ctrl+S still does that).
+  const autosaving = useRef(false);
+  const autosave = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    autosave.current = async () => {
+      if (autosaving.current || pending) return;
+      autosaving.current = true;
+      try {
+        for (const v of [view, view === "organized" ? "original" : "organized"] as const) {
+          if (!dirty[v]) continue;
+          const err = await persist(v);
+          if (err) return setMessage(err);
+          setSaved(true);
+          if (v === "original" && note) setStale(true);
+        }
+      } finally {
+        autosaving.current = false;
+      }
+    };
+  });
+  useEffect(() => {
+    if (!dirty.organized && !dirty.original) return;
+    const id = window.setTimeout(() => void autosave.current(), 5000);
+    return () => window.clearTimeout(id);
+  }, [drafts, titles, dirty]);
+  useEffect(() => {
+    if (!anyDirty) return;
+    const id = window.setInterval(() => void autosave.current(), 120_000);
+    return () => window.clearInterval(id);
+  }, [anyDirty]);
+  useEffect(() => {
+    const away = () => {
+      if (document.hidden) void autosave.current();
+    };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, []);
 
   function run(fn: () => Promise<{ error: string | null } | void>, ok?: string) {
     setMessage(null);
