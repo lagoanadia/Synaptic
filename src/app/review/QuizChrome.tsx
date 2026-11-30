@@ -42,7 +42,7 @@ export async function QuizPage({ bg, back, crumbs, children }: { bg: string; bac
             </span>
             {t("Examen")}
           </Link>
-          <Wardrobe light />
+          <Wardrobe pop />
         </header>
         {children}
       </div>
