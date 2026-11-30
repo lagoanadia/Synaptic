@@ -1342,4 +1342,5 @@ export const de: Record<string, string> = {
   "Crear {0} tarjetas": "{0} Karten erstellen",
   "Crear {0} exámenes": "{0} Prüfungen erstellen",
   "No hay apuntes con texto para leer aquí.": "Hier gibt es keine Notizen mit Text zum Lesen.",
+  "Tarjeta creada · la verás en Repasar": "Karte erstellt · du findest sie in Repasar",
 };

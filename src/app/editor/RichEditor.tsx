@@ -3,7 +3,7 @@
 import { ask } from "@/app/ui/PopupHost";
 import { useT } from "@/app/LangProvider";
 import type { T } from "@/lib/i18n";
-import { ArrowDown, CardsIcon, CheckIcon, ImageIcon, LinkIcon, MapIcon, QuoteIcon, SparkIcon, TrashIcon, XIcon } from "@/app/icons";
+import { ArrowDown, CardsIcon, CheckIcon, ImageIcon, LinkIcon, MapIcon, QuoteIcon, TrashIcon, XIcon } from "@/app/icons";
 import { BlockMoves, blockAt, deleteBlock, dropBlock, endDrag, moveBlock, startDrag } from "./blocks";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -167,10 +167,8 @@ export function RichEditor({
   toolbarExtras,
   autofocus = false,
   bare = false,
-  onAsk,
   onCard,
   onMap,
-  onRewrite,
   terms = [],
   onBoard,
   onMindMap,
@@ -188,14 +186,11 @@ export function RichEditor({
   toolbarExtras?: React.ReactNode;
   autofocus?: boolean;
   // Notion-style: no fixed toolbar; "/" opens a block menu and selecting
-  // text shows formatting plus "Preguntar a la IA" / "Crear tarjeta".
+  // text shows formatting plus "Crear tarjeta" / "Añadir al mapa".
   bare?: boolean;
-  onAsk?: (text: string) => Promise<{ error: string | null; answer?: string }>;
   onCard?: (text: string) => Promise<{ error: string | null }>;
   // "Añadir al mapa" on a selection; returns the new concept's link.
   onMap?: (text: string) => Promise<{ error: string | null; href?: string }>;
-  // The AI rewrites the selected text (better, corrected, shorter, simpler).
-  onRewrite?: (text: string, mode: RewriteMode) => Promise<{ error: string | null; text?: string }>;
   // Words that name a concept on a map: underlined, with a card on hover.
   terms?: TermHint[];
   // "/ Pizarra": makes a board and returns its image URL.
@@ -395,7 +390,7 @@ export function RichEditor({
       const a = e.view.coordsAtPos(from);
       const z = e.view.coordsAtPos(to);
       // Under the selection (never over the toolbar above it).
-      setSel(text ? { text, top: Math.max(a.bottom, z.bottom) - box.top, left: Math.max(0, Math.min(a.left - box.left, box.width - 260)) } : null);
+      setSel(text ? { text, top: Math.max(a.bottom, z.bottom) - box.top, above: Math.min(a.top, z.top) - box.top, left: Math.max(0, Math.min(a.left - box.left, box.width - 260)) } : null);
       setSlash(null);
       return;
     }
@@ -519,7 +514,7 @@ export function RichEditor({
             ))}
           </div>
         )}
-        {sel && <SelectionBar key={`${sel.top}-${sel.left}`} editor={editor} sel={sel} onAsk={onAsk} onCard={onCard} onMap={onMap} onRewrite={onRewrite} />}
+        {sel && <SelectionBar key={`${sel.top}-${sel.left}`} editor={editor} sel={sel} onCard={onCard} onMap={onMap} />}
         {hint && hinted && !sel && (
           <div
             className="absolute z-20 flex w-72 flex-col gap-1 rounded-lg bg-white p-3 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]"
@@ -729,7 +724,8 @@ const GripIcon = () => (
 const Sep = () => <span className="mx-1 h-5 w-px bg-border-subtle" aria-hidden />;
 
 type Slash = { from: number; query: string; top: number; left: number; index: number };
-type Sel = { text: string; top: number; left: number };
+// top: just under the selection; above: where the selection starts (both relative to the editor box).
+type Sel = { text: string; top: number; above: number; left: number };
 type Chain = ReturnType<Editor["chain"]>;
 type SlashItem = { label: string; icon: React.ReactNode; run: (c: Chain) => void; image?: boolean; board?: boolean };
 
@@ -752,29 +748,50 @@ function slashItems(t: T, images: boolean, boards = false, pdfs = false): SlashI
   ];
 }
 
-export type RewriteMode = "better" | "fix" | "shorter" | "simpler";
-
 // Under selected text, like Notion's: the block's type, formatting in a
-// grid, card / map, and the AI (explain, or rewrite the selection).
+// grid, and card / map.
 function SelectionBar({
   editor,
   sel,
-  onAsk,
   onCard,
   onMap,
-  onRewrite,
 }: {
   editor: Editor;
   sel: Sel;
-  onAsk?: (text: string) => Promise<{ error: string | null; answer?: string }>;
   onCard?: (text: string) => Promise<{ error: string | null }>;
   onMap?: (text: string) => Promise<{ error: string | null; href?: string }>;
-  onRewrite?: (text: string, mode: RewriteMode) => Promise<{ error: string | null; text?: string }>;
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
-  const [out, setOut] = useState<{ text: string; tone: "answer" | "ok" | "error"; href?: string } | null>(null);
+  const [out, setOut] = useState<{ text: string; tone: "ok" | "error"; href?: string } | null>(null);
   const [sub, setSub] = useState<"type" | "color" | null>(null);
+  // Under the selection, unless that runs past the bottom of the window: then
+  // above it (if it fits under the toolbar) or as low as the window allows.
+  const bar = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const parent = el?.offsetParent;
+    if (!el || !parent) return;
+    const place = () => {
+      const h = el.offsetHeight;
+      const pt = parent.getBoundingClientRect().top;
+      const room = window.innerHeight - (pt + sel.top + 8) - 12;
+      if (h <= room) return setTop(null);
+      const above = sel.above - h - 8;
+      setTop(pt + above >= 64 ? above : Math.max(window.innerHeight - 12 - pt - h, 64 - pt));
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [sel.top, sel.above]);
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -790,28 +807,18 @@ function SelectionBar({
   });
   const c = () => editor.chain().focus();
   const KIND_LABEL: Record<string, string> = { text: t("Texto"), h1: t("Título 1"), h2: t("Título 2"), h3: t("Título 3"), bullet: t("Lista"), numbered: t("Lista numerada"), callout: t("Aviso"), code: t("Código") };
-  async function go(fn: () => Promise<{ error: string | null; answer?: string; href?: string }>, ok: string) {
+  async function go(fn: () => Promise<{ error: string | null; href?: string }>, ok: string) {
     setBusy(true);
     setOut(null);
     const r = await fn();
     setBusy(false);
-    setOut(r.error ? { text: r.error, tone: "error" } : r.answer ? { text: r.answer, tone: "answer" } : { text: ok, tone: "ok", href: r.href });
-  }
-  async function rewrite(mode: RewriteMode) {
-    if (!onRewrite) return;
-    const { from, to } = editor.state.selection;
-    setBusy(true);
-    setOut(null);
-    const r = await onRewrite(sel.text, mode);
-    setBusy(false);
-    if (r.error || !r.text) return setOut({ text: r.error ?? t("Inténtalo de nuevo"), tone: "error" });
-    editor.chain().focus().insertContentAt({ from, to }, r.text).run();
+    setOut(r.error ? { text: r.error, tone: "error" } : { text: ok, tone: "ok", href: r.href });
   }
   const cell = (on: boolean) => `grid h-8 place-items-center rounded-md text-sm transition-colors ${on ? "bg-chip text-ink" : "text-ink-muted hover:bg-chip hover:text-ink"}`;
   const row = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13.5px] text-ink hover:bg-chip disabled:opacity-50";
   const keep = (e: React.MouseEvent) => e.preventDefault();
   return (
-    <div className="absolute z-30 mt-2 flex w-64 flex-col gap-1.5" style={{ top: sel.top, left: sel.left }} onMouseDown={keep}>
+    <div ref={bar} className="absolute z-30 flex w-64 flex-col gap-1.5" style={{ top: top ?? sel.top + 8, left: sel.left }} onMouseDown={keep}>
       <div className="flex flex-col rounded-xl bg-white p-1.5 shadow-[0_0_0_1px_rgba(15,15,15,.06),0_12px_30px_rgba(15,15,15,.2)]">
         {/* The block's type */}
         <button type="button" onClick={() => setSub(sub === "type" ? null : "type")} className={row}>
@@ -877,7 +884,7 @@ function SelectionBar({
           <>
             <div className="my-1 h-px bg-border-subtle" />
             {onCard && (
-              <button type="button" disabled={busy} onClick={() => go(() => onCard(sel.text), t("Tarjeta creada"))} className={row}>
+              <button type="button" disabled={busy} onClick={() => go(() => onCard(sel.text), t("Tarjeta creada · la verás en Repasar"))} className={row}>
                 <CardsIcon size={15} /> {t("Crear tarjeta")}
               </button>
             )}
@@ -886,30 +893,6 @@ function SelectionBar({
                 <MapIcon size={15} /> {t("Añadir al mapa")}
               </button>
             )}
-          </>
-        )}
-        {(onAsk || onRewrite) && (
-          <>
-            <div className="my-1 h-px bg-border-subtle" />
-            <div className="px-2 pt-0.5 pb-1 text-[11px] font-semibold text-ink-faint">{t("IA")}</div>
-            {onAsk && (
-              <button type="button" disabled={busy} onClick={() => go(() => onAsk(sel.text), "")} className={row}>
-                <SparkIcon size={14} /> {t("Explicar")}
-              </button>
-            )}
-            {onRewrite &&
-              (
-                [
-                  ["better", t("Mejorar redacción")],
-                  ["fix", t("Corregir ortografía")],
-                  ["shorter", t("Resumir")],
-                  ["simpler", t("Hacerlo más sencillo")],
-                ] as const
-              ).map(([m, label]) => (
-                <button key={m} type="button" disabled={busy} onClick={() => rewrite(m)} className={row}>
-                  <span className="w-[15px] text-center text-ink-faint">✎</span> {label}
-                </button>
-              ))}
           </>
         )}
       </div>
