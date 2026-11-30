@@ -171,6 +171,8 @@ export async function writeConceptQuiz(
   source: string,
   language: string,
   count = 4,
+  // Kahoot-style: every question has 4 short options (read at a glance).
+  kahoot = false,
 ): Promise<QuizQuestion[]> {
   const parts = inside.map((c) => `- ${c.title}: ${c.explanation}`).join("\n");
   const data = obj(
@@ -178,7 +180,8 @@ export async function writeConceptQuiz(
       `Write a quick check (${count} questions) checking whether a student understood "${concept.title}".
 What it is: ${concept.explanation}
 ${parts ? `What it contains:\n${parts}\n` : ""}${concept.excerpt ? `Excerpt from the source:\n${concept.excerpt}\n` : ""}
-Mix the question types — use each at least once:
+${kahoot ? `Every question is "choice" (no other kind): 4 short options, at most 8 words each, read at a glance.
+` : ""}Mix the question types — use each at least once:
 - "choice": 4 options, exactly one right; wrong options must be plausible (common confusions a student really makes). All four about the same length and detail — write the right one SHORT and plain and give the wrong ones the same amount of detail, so length never gives it away; don't let only the right one echo the question's words
 - "truefalse": a statement that is clearly true or clearly false per the material — make about half false
 - "blank": a sentence with one or two gaps, each written as ___ ; "accepted" has ONE list per gap, in order, with that gap's key word or term (1-2 words, only what goes IN the gap — never words the sentence already has around it) and every reasonable way to write it (singular/plural, with or without article, the short form: e.g. ["sala del restaurante","sala","restaurante"])

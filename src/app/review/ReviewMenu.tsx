@@ -145,7 +145,7 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
             <div className="fixed z-[71] flex max-h-72 w-60 flex-col overflow-y-auto rounded-xl border border-[#33333a] bg-[#232328] p-1 text-sm text-white shadow-[0_8px_22px_rgba(0,0,0,.5)]" style={{ left: menu.x, top: menu.y + 52 }}>
               <span className="px-2.5 pt-1.5 pb-1 text-[11px] font-bold tracking-wide text-white/45 uppercase">{t("Quiz de una página")}</span>
               {menu.unit.pages.map((p) => (
-                <Link key={p.id} href={`/pursuits/${menu.folderId}/dump/${p.id}/quiz`} onClick={() => setMenu(null)} className="truncate rounded-lg px-2.5 py-1.5 hover:bg-[#33333b]">
+                <Link key={p.id} href={`/review?page=${p.id}`} onClick={() => setMenu(null)} className="truncate rounded-lg px-2.5 py-1.5 hover:bg-[#33333b]">
                   {p.title}
                 </Link>
               ))}

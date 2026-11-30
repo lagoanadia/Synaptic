@@ -6,7 +6,7 @@ import { splitTitle } from "@/lib/text";
 import { getT } from "@/lib/i18n/server";
 import { PageQuiz } from "./PageQuiz";
 
-// A quiz on just one page: the topic you wrote today, ready for class.
+// A test on just one page: the topic you wrote today, ready for class.
 export default async function PageQuizPage({ params }: { params: Promise<{ id: string; dumpId: string }> }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/");
@@ -26,7 +26,7 @@ export default async function PageQuizPage({ params }: { params: Promise<{ id: s
         </Link>
       </nav>
       <h1 className="text-2xl font-extrabold tracking-tight">
-        {t("Quiz")} · {title}
+        {t("Test")} · {title}
       </h1>
       <PageQuiz pursuitId={id} dumpId={dumpId} />
     </div>

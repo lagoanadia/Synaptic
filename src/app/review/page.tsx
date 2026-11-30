@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { writeConceptQuiz } from "@/lib/internalizeAi";
 import { splitTitle } from "@/lib/text";
 import { after } from "next/server";
 import { auth } from "@/auth";
@@ -26,7 +27,7 @@ const DAILY_CAP = 8;
 export default async function ReviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ section?: string; pursuit?: string; unit?: string; practice?: string; test?: string; concepts?: string; back?: string }>;
+  searchParams: Promise<{ section?: string; pursuit?: string; unit?: string; practice?: string; test?: string; concepts?: string; back?: string; page?: string }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/");
@@ -42,6 +43,29 @@ export default async function ReviewPage({
 
   // Concepts picked on a unit's map ("Elegir conceptos"): a quiz on just
   // those — each one's definition, pick its name.
+  // A page's own quiz, Kahoot-style: questions written from just that page
+  // (the topic of today's class), 4 options each.
+  if (params.page) {
+    const dump = await prisma.brainDump.findFirst({
+      where: { id: params.page, pursuit: accessiblePursuits(userId) },
+      select: { id: true, content: true, pursuit: { select: { id: true, title: true } }, notes: { take: 1, select: { content: true } } },
+    });
+    if (!dump) redirect("/review/map");
+    const text = (dump.notes[0]?.content || dump.content || "").trim();
+    const { title, body } = splitTitle(text);
+    const budget = await aiBudget(userId, session.user.email);
+    const qs = text.length < 80 || (await budget.check()) ? [] : await writeConceptQuiz({ title: title ?? "", explanation: body.slice(0, 2500), excerpt: null }, [], body, "Español", 10, true);
+    if (qs.length) await budget.charge();
+    const tq = await getT();
+    const items: LearnItem[] = qs.flatMap((q, k): LearnItem[] => {
+      const base = { id: `${dump.id}-${k}`, kind: "concept" as const, pursuitId: dump.pursuit.id, pursuitTitle: dump.pursuit.title, context: title ?? null };
+      if (q.kind === "choice") return [{ ...base, prompt: q.prompt, answer: q.options[q.answer], distractors: q.options.filter((_, i) => i !== q.answer) }];
+      if (q.kind === "truefalse") return [{ ...base, prompt: q.prompt, answer: q.answer ? tq("Verdadero") : tq("Falso"), distractors: [q.answer ? tq("Falso") : tq("Verdadero")] }];
+      return [];
+    });
+    return <ReviewGames key={`page-${dump.id}`} backHref={`/pursuits/${dump.pursuit.id}/dump/${dump.id}`} items={items} />;
+  }
+
   if (params.concepts) {
     const ids = params.concepts.split(",").filter(Boolean).slice(0, 40);
     const back = params.back?.startsWith("/review/map/") ? params.back : "/review/map";

@@ -1705,7 +1705,7 @@ export async function reorganizeFromScratch(pursuitId: string, dumpId: string): 
   return { error: null };
 }
 
-// "Quiz de esta página": a quick exam on just this page (e.g. the topic
+// "Test" on a page: a mixed exam (choice, true/false, gaps, match) on just this page (e.g. the topic
 // written in class today), written by the AI from the page itself.
 export async function makePageQuiz(pursuitId: string, dumpId: string): Promise<{ error: string | null; questions?: QuizQuestion[] }> {
   const t = await getT();
