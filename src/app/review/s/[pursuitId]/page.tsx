@@ -8,7 +8,7 @@ import { markOf } from "@/lib/calmMap";
 import { blockColors, unitShort } from "@/lib/quizColors";
 import { getT } from "@/lib/i18n/server";
 import { QuizPage } from "../../QuizChrome";
-import { DumbbellIcon, RobotIcon } from "../../QuizIcons";
+import { RobotIcon } from "../../QuizIcons";
 import { quizFolders, qs } from "../../quizData";
 import { SubjectBlocks, type QuizUnit } from "./SubjectBlocks";
 
@@ -42,7 +42,8 @@ export default async function QuizSubjectPage({ params }: { params: Promise<{ pu
       ...unitShort(s.name),
       color: colors[i % colors.length],
       mastered: marks.length > 0 && marks.every((m) => m === "k"),
-      choose: marks.length > 0 ? `/review/map/${pursuitId}/${s.id}?pick=1` : null,
+      // "Elijo yo": the unit's map in the test view (pick a concept there).
+      choose: cluster?.nodes[0]?.href.split("?")[0] ?? null,
       pages: s.brainDumps
         .map((d) => ({ id: d.id, title: splitTitle(d.content ?? "").title ?? (d.content ?? "").trim().split("\n")[0].slice(0, 60), miss: misses.some((m) => m.key.startsWith(`${d.id}-`)) }))
         .filter((p) => p.title),
@@ -58,7 +59,7 @@ export default async function QuizSubjectPage({ params }: { params: Promise<{ pu
       <div className="mb-6 flex flex-wrap items-center gap-4">
         <h1 className="flex-1 text-[34px] leading-tight font-black tracking-tight sm:text-[40px]">{folder.title}</h1>
         <Link href={`/review/practica/${pursuitId}`} className="flex items-center gap-2.5 rounded-full bg-[#fff] py-1.5 pr-1.5 pl-3 text-[#37352f] shadow-[0_4px_0_rgba(0,0,0,.16)] hover:brightness-97">
-          <DumbbellIcon size={24} />
+          <span className="text-xl leading-none">💪</span>
           <b className="text-sm">{t("Zona de práctica")}</b>
           <span className="rounded-full bg-[#e03e3e] px-3.5 py-2 text-[13px] font-extrabold text-white shadow-[inset_0_-3px_0_rgba(0,0,0,.18)]">{t("Entrenar")}</span>
         </Link>

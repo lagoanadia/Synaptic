@@ -38,6 +38,8 @@ model User {
   // bought with them (ids from lib/avatar.ts COSTUMES).
   stars    Int      @default(0)
   costumes String[] @default([])
+  // Subjects hidden from the Quiz home (the pencil there).
+  quizHidden String[] @default([])
 
   // What the welcome flow wrote as an example ({ topic, dumps, notes,
   // flashcards } ids), so "Quitar lo de ejemplo" can remove exactly that.

@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "quizHidden" TEXT[] DEFAULT ARRAY[]::TEXT[];

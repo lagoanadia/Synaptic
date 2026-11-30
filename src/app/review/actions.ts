@@ -131,3 +131,14 @@ export async function cardsForNextNotes(skip: string[] = []): Promise<{ error: s
   revalidatePath("/review/tests");
   return { error: null, made, done, left };
 }
+
+// The pencil on the Quiz home: hide a subject from it, or bring it back.
+export async function setQuizHidden(pursuitId: string, hidden: boolean) {
+  const { id } = await me();
+  const user = await prisma.user.findUnique({ where: { id }, select: { quizHidden: true } });
+  const now = new Set(user?.quizHidden ?? []);
+  if (hidden) now.add(pursuitId);
+  else now.delete(pursuitId);
+  await prisma.user.update({ where: { id }, data: { quizHidden: [...now] } });
+  revalidatePath("/review");
+}

@@ -21,18 +21,6 @@ export const HandIcon = ({ size = 28 }: { size?: number }) => (
   </svg>
 );
 
-export const DumbbellIcon = ({ size = 28, color = "#e03e3e" }: { size?: number; color?: string }) => (
-  <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-    <g transform="rotate(-35 16 16)">
-      <rect x="3" y="10" width="5" height="12" rx="2" fill={color} />
-      <rect x="8" y="12" width="3" height="8" rx="1" fill={color} />
-      <rect x="24" y="10" width="5" height="12" rx="2" fill={color} />
-      <rect x="21" y="12" width="3" height="8" rx="1" fill={color} />
-      <rect x="11" y="14.5" width="10" height="3" fill="#18181b" />
-    </g>
-  </svg>
-);
-
 export const ShuffleIcon = ({ size = 26 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#18181b" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M3 7h3c4 0 6 10 10 10h5M18 14l3 3-3 3M3 17h3c1.6 0 2.8-1.6 3.8-3.4M14.2 9.4C15 8 16 7 17 7h4M18 4l3 3-3 3" />

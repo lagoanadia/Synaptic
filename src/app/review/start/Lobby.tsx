@@ -46,13 +46,13 @@ export function Lobby({ title, tag, chips, more, color, game }: { title: string;
             <span className={`flex items-center gap-2 text-base font-extrabold ${timed ? "text-[var(--c)]" : "text-[#9b9a97]"}`}>
               <ClockIcon /> <span className="text-[#37352f]">{t("Con tiempo")}</span>
             </span>
-            <span className="text-[13px] font-semibold text-[#787774]">{t("Como el Kahoot de clase")}</span>
+            <span className="text-[13px] font-semibold text-[#77766f]">{t("Como el Kahoot de clase")}</span>
           </button>
           <button type="button" onClick={() => choose(false)} aria-pressed={!timed} className={option(!timed)}>
             <span className="flex items-center gap-2 text-base font-extrabold">
               <span className="text-xl leading-none">🧘</span> {t("Sin prisa")}
             </span>
-            <span className="text-[13px] font-semibold text-[#787774]">{t("Piensa lo que necesites")}</span>
+            <span className="text-[13px] font-semibold text-[#77766f]">{t("Piensa lo que necesites")}</span>
           </button>
         </div>
         <Link href={`${game}&timer=${timed ? "1" : "0"}`} className="relative flex w-full items-center justify-center rounded-full bg-[var(--c)] py-4 text-xl font-black text-white shadow-[inset_0_-5px_0_rgba(0,0,0,.18)] hover:brightness-105">

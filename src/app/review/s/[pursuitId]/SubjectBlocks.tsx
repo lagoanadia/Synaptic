@@ -47,7 +47,7 @@ export function SubjectBlocks({ units, featured, pursuitId, back }: { units: Qui
             <div className="relative flex items-start gap-2">
               <h2 className={`flex-1 leading-none font-black tracking-tight ${big ? "text-5xl" : wide ? "text-4xl" : "text-[26px]"}`}>{u.code}</h2>
               {u.mastered && (
-                <span title={t("Dominada")} className="grid size-7 shrink-0 place-items-center rounded-full bg-[#ffd23f] text-sm text-[#18181b] shadow-[0_0_0_2px_#fff]">
+                <span title={t("Dominada")} className="grid size-7 shrink-0 place-items-center rounded-full bg-[#ffd23f] text-sm text-[#1c1c1f] shadow-[0_0_0_2px_#fff]">
                   ★
                 </span>
               )}
@@ -62,7 +62,7 @@ export function SubjectBlocks({ units, featured, pursuitId, back }: { units: Qui
             {wide ? (
               <div className={`relative mt-4 flex flex-wrap gap-2 ${big ? "" : "pr-28"}`}>
                 {u.pages.map((p) => (
-                  <Link key={p.id} href={pageHref(p.id)} className="flex items-center gap-1.5 rounded-full bg-[#fff]/95 py-1.5 pr-1.5 pl-3 text-[13.5px] font-bold text-[#18181b] hover:bg-[#fff]">
+                  <Link key={p.id} href={pageHref(p.id)} className="flex items-center gap-1.5 rounded-full bg-[#fff]/95 py-1.5 pr-1.5 pl-3 text-[13.5px] font-bold text-[#1c1c1f] hover:bg-[#fff]">
                     {p.miss && <i className="size-2 rounded-full bg-[#e03e3e]" title={t("Tienes fallos aquí")} />}
                     {p.title}
                     <span className="grid size-5 place-items-center rounded-full" style={{ background: ink === "#fff" ? u.color : "#18181b" }}>
@@ -84,11 +84,11 @@ export function SubjectBlocks({ units, featured, pursuitId, back }: { units: Qui
               (wide ? (
                 <div className="relative mt-4 flex flex-wrap justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                   {u.choose && (
-                    <Link href={u.choose} className="flex items-center gap-1.5 rounded-full bg-[#fff] px-3.5 py-2 text-sm font-extrabold text-[#18181b] shadow-[0_4px_0_rgba(0,0,0,.15)] hover:brightness-97">
+                    <Link href={u.choose} className="flex items-center gap-1.5 rounded-full bg-[#fff] px-3.5 py-2 text-sm font-extrabold text-[#1c1c1f] shadow-[0_4px_0_rgba(0,0,0,.15)] hover:brightness-97">
                       <HandIcon size={20} /> {t("Elijo yo")}
                     </Link>
                   )}
-                  <Link href={unitHref(u)} className="flex items-center gap-1.5 rounded-full bg-[#fff] px-4 py-2 text-sm font-extrabold text-[#18181b] shadow-[0_4px_0_rgba(0,0,0,.15)] hover:brightness-97">
+                  <Link href={unitHref(u)} className="flex items-center gap-1.5 rounded-full bg-[#fff] px-4 py-2 text-sm font-extrabold text-[#1c1c1f] shadow-[0_4px_0_rgba(0,0,0,.15)] hover:brightness-97">
                     <RobotIcon size={20} /> {t("Toda")}
                   </Link>
                 </div>

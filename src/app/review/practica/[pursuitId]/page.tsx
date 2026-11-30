@@ -8,7 +8,7 @@ import { BLOCKS } from "@/lib/quizColors";
 import type { LearnItem } from "@/lib/learn";
 import { getT } from "@/lib/i18n/server";
 import { QuizPage } from "../../QuizChrome";
-import { DumbbellIcon, PlayIcon } from "../../QuizIcons";
+import { PlayIcon } from "../../QuizIcons";
 import { quizFolders, qs } from "../../quizData";
 
 const DAY = 86400000;
@@ -50,7 +50,7 @@ export default async function PracticePage({ params }: { params: Promise<{ pursu
   return (
     <QuizPage bg={RED} back={`/review/s/${pursuitId}`} crumbs={[{ label: "Quiz", href: "/review" }, { label: folder.title, href: `/review/s/${pursuitId}` }, { label: t("Zona de práctica") }]}>
       <h1 className="mb-6 flex items-center gap-3 text-[34px] leading-tight font-black tracking-tight sm:text-[40px]">
-        <DumbbellIcon size={46} color="#fff" /> {t("Zona de práctica")}
+        <span className="text-[42px] leading-none">💪</span> {t("Zona de práctica")}
       </h1>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.25fr_1fr]">
@@ -58,7 +58,7 @@ export default async function PracticePage({ params }: { params: Promise<{ pursu
         <section className={`${card} flex flex-col items-center justify-center gap-3 px-6 py-8 text-center`}>
           <span className="text-6xl leading-none">{open.length ? "💪" : "🎉"}</span>
           <h2 className="text-2xl font-black">{open.length ? t("Entrenar fallos") : t("Sin fallos pendientes")}</h2>
-          <p className="max-w-sm text-[14.5px] font-semibold text-[#787774]">
+          <p className="max-w-sm text-[14.5px] font-semibold text-[#77766f]">
             {open.length ? t("Tus fallos de {0}, mezclados. Acierta dos veces seguidas y salen de aquí.", { 0: folder.title }) : t("Lo que falles en el Quiz aparecerá aquí para entrenarlo.")}
           </p>
           {dots.length > 0 && (
@@ -155,7 +155,7 @@ function Mode({ emoji, title, text, href, color, children }: { emoji: string; ti
       </span>
       <span className="min-w-0 flex-1">
         <b className="block text-lg font-black">{title}</b>
-        <span className="block text-[13.5px] font-semibold text-[#787774]">{text}</span>
+        <span className="block text-[13.5px] font-semibold text-[#77766f]">{text}</span>
         {children}
       </span>
       {href && (

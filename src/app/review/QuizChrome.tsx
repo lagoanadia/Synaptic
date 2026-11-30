@@ -12,7 +12,7 @@ export async function QuizPage({ bg, back, crumbs, children }: { bg: string; bac
       className="flex min-h-full w-full flex-1 flex-col text-white"
       style={{ backgroundColor: bg, backgroundImage: "radial-gradient(rgba(255,255,255,.22) 1.2px, transparent 1.6px)", backgroundSize: "22px 22px" }}
     >
-      <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col px-4 pt-5 pb-10 sm:px-10">
+      <div className="relative mx-auto flex w-full max-w-[1240px] flex-1 flex-col px-4 pt-5 pb-10 sm:px-10">
         <header className="mb-5 flex items-center gap-2.5">
           {back && (
             <Link href={back} aria-label={t("Volver")} title={t("Volver")} className="grid size-9 shrink-0 place-items-center rounded-full bg-white/20 text-lg font-extrabold hover:bg-white/30">

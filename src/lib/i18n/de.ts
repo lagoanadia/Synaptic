@@ -1409,4 +1409,9 @@ export const de: Record<string, string> = {
   "fallada": "falsch",
   "superada": "geschafft",
   "¡Empezar!": "Los!",
+  "Elegir asignaturas": "Fächer wählen",
+  "Toca ✕ para quitar una asignatura y + para volver a ponerla.": "Tippe auf ✕, um ein Fach zu entfernen, und auf +, um es zurückzuholen.",
+  "Toca ✕ para quitar una asignatura.": "Tippe auf ✕, um ein Fach zu entfernen.",
+  "Volver a poner {0}": "{0} zurückholen",
+  "Quitar {0}": "{0} entfernen",
 };

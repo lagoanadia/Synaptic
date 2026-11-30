@@ -14,12 +14,10 @@ import { UnitView } from "./UnitView";
 // One unit: all its concepts as dots in one big circle (names only for
 // the red ones, the rest on hover), its progress, and three ways in
 // (UnitView).
-export default async function ReviewUnitPage({ params, searchParams }: { params: Promise<{ pursuitId: string; unitId: string }>; searchParams: Promise<{ pick?: string }> }) {
+export default async function ReviewUnitPage({ params }: { params: Promise<{ pursuitId: string; unitId: string }> }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/");
   const { pursuitId, unitId } = await params;
-  // From the Quiz ("Elijo yo"): straight to picking concepts.
-  const pick = (await searchParams).pick === "1";
   const t = await getT();
   const folder = await prisma.pursuit.findFirst({ where: { AND: [accessiblePursuits(session.user.id), { id: pursuitId }] }, select: { id: true, title: true, cover: true } });
   if (!folder) notFound();
@@ -47,7 +45,6 @@ export default async function ReviewUnitPage({ params, searchParams }: { params:
         scope={scope}
         finalHref={`/review/final?pursuit=${folder.id}`}
         back={`/review/map/${folder.id}/${unitId}`}
-        pick={pick}
       />
     </div>
   );

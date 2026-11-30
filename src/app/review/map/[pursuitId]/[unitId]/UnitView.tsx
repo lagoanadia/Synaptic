@@ -15,10 +15,10 @@ const S = 640;
 // A unit's big circle of dots and its three ways in. "Elegir conceptos"
 // turns the dots into a selection: tap to add or take one out, or pick a
 // preset; "Empezar" quizzes just those.
-export function UnitView({ dots, title, subject, scope, finalHref, back, pick: startPicking = false }: { dots: D[]; title: string; subject: string; scope: string; finalHref: string; back: string; pick?: boolean }) {
+export function UnitView({ dots, title, subject, scope, finalHref, back }: { dots: D[]; title: string; subject: string; scope: string; finalHref: string; back: string }) {
   const t = useT();
   const router = useRouter();
-  const [choosing, setChoosing] = useState(startPicking);
+  const [choosing, setChoosing] = useState(false);
   const [preset, setPreset] = useState<Preset | null>("rec");
   const pick = (p: Preset) => {
     const red = dots.filter((d) => d.mark === "r").map((d) => d.id);

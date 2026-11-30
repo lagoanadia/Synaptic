@@ -104,8 +104,8 @@ export function DraggableMap({
             const q = list[j][1];
             const dx = p.x - q.x || 0.01;
             const dy = p.y - q.y || 0.01;
-            const d2 = Math.max(dx * dx + dy * dy, 100);
-            const f = (2200 / d2) * a;
+            const d2 = Math.max(dx * dx + dy * dy, 400);
+            const f = (7000 / d2) * a;
             const d = Math.sqrt(d2);
             p.vx += (dx / d) * f;
             p.vy += (dy / d) * f;
@@ -120,7 +120,7 @@ export function DraggableMap({
           const dx = q.x - p.x;
           const dy = q.y - p.y;
           const d = Math.sqrt(dx * dx + dy * dy) || 1;
-          const f = ((d - 90) / d) * 0.05 * a;
+          const f = ((d - 150) / d) * 0.04 * a;
           p.vx += dx * f;
           p.vy += dy * f;
           q.vx -= dx * f;
@@ -246,12 +246,32 @@ export function DraggableMap({
               >
                 {current && <circle r={r + 6} fill="none" stroke={color} strokeWidth={1.5} opacity={0.4} />}
                 <circle r={r} fill={state === "todo" ? "var(--background)" : color} stroke={color} strokeWidth={1.7} opacity={state === "fading" ? 0.35 : 1} />
-                <text y={r + 13} textAnchor="middle" fontSize={current ? 12.5 : 11} fontWeight={current ? 600 : 400} fill={current ? "var(--color-ink)" : "var(--color-ink-muted)"} style={{ pointerEvents: "none" }}>
-                  {hover === n.id || n.title.length <= 22 ? n.title : `${n.title.slice(0, 21)}…`}
-                </text>
+                {/* Names stay hidden (they crowded the map): only the open
+                    concept's, and the one under the mouse (below, on top). */}
+                {current && hover !== n.id && (
+                  <text y={r + 14 / view.k} textAnchor="middle" fontSize={12.5 / view.k} fontWeight={600} fill="var(--color-ink)" style={{ pointerEvents: "none", paintOrder: "stroke", stroke: "var(--background)", strokeWidth: 4 / view.k }}>
+                    {n.title.length <= 28 ? n.title : `${n.title.slice(0, 27)}…`}
+                  </text>
+                )}
               </g>
             );
           })}
+          {hover && snap[hover] && (() => {
+            const n = nodes.find((x) => x.id === hover);
+            if (!n) return null;
+            const k = view.k;
+            const w = (Math.min(n.title.length, 48) * 7 + 22) / k;
+            const h = 26 / k;
+            const y = snap[hover].y - 16 / k - h;
+            return (
+              <g style={{ pointerEvents: "none" }}>
+                <rect x={snap[hover].x - w / 2} y={y} width={w} height={h} rx={h / 2} fill="#18181b" />
+                <text x={snap[hover].x} y={y + h / 2 + 4.5 / k} textAnchor="middle" fontSize={12.5 / k} fontWeight={600} fill="#fff">
+                  {n.title.length <= 48 ? n.title : `${n.title.slice(0, 47)}…`}
+                </text>
+              </g>
+            );
+          })()}
         </g>
       </svg>
       {onAdd &&
