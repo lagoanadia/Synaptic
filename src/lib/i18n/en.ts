@@ -1343,4 +1343,8 @@ export const en: Record<string, string> = {
   "Crear {0} exámenes": "Create {0} exams",
   "No hay apuntes con texto para leer aquí.": "There are no notes with text to read here.",
   "Tarjeta creada · la verás en Repasar": "Card created · you'll find it in Repasar",
+  "Alineación automática (Ctrl al arrastrar: libre)": "Auto-align (hold Ctrl while dragging to move freely)",
+  "Alineación automática": "Auto-align",
+  "Letra más pequeña": "Smaller text",
+  "Letra más grande": "Bigger text",
 };

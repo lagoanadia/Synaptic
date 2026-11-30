@@ -1343,4 +1343,8 @@ export const de: Record<string, string> = {
   "Crear {0} exámenes": "{0} Prüfungen erstellen",
   "No hay apuntes con texto para leer aquí.": "Hier gibt es keine Notizen mit Text zum Lesen.",
   "Tarjeta creada · la verás en Repasar": "Karte erstellt · du findest sie in Repasar",
+  "Alineación automática (Ctrl al arrastrar: libre)": "Automatisch ausrichten (Strg beim Ziehen: frei bewegen)",
+  "Alineación automática": "Automatisch ausrichten",
+  "Letra más pequeña": "Kleinere Schrift",
+  "Letra más grande": "Größere Schrift",
 };

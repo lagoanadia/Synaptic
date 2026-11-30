@@ -9,6 +9,10 @@ export const WORLD_W = BOARD_W * 3;
 export const WORLD_H = BOARD_H * 3;
 // The board reaches out on every side of the starting frame (0,0)-(900,400).
 export const WORLD = { x0: -BOARD_W * 2, y0: -BOARD_H * 2, x1: BOARD_W * 4, y1: BOARD_H * 4 };
+// Text sizes the editor steps through, and the most a saved board may hold.
+export const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96] as const;
+export const MIN_FONT = 10;
+export const MAX_FONT = 96;
 export const BOARD_COLORS = ["#37352f", "#e16259", "#2383e2", "#eda100", "#4dab6f", "#e255a1"] as const;
 // "#done" at the end: finished, shown as just the drawing.
 export const BOARD_SRC = /^\/api\/boards\/([a-z0-9]{10,40})(#done)?$/;
@@ -37,8 +41,9 @@ export type Shape =
   // f: filled with its colour, "soft" (a light tint) or "solid".
   | { g?: string; t: "rect"; c: Color; a: Pt; b: Pt; id?: string; f?: Fill }
   | { g?: string; t: "ellipse"; c: Color; a: Pt; b: Pt; id?: string; f?: Fill }
-  // fs: font size (default 20); mid: `a` is the text's centre, not its start.
-  | { g?: string; t: "text"; c: Color; a: Pt; s: string; id?: string; fs?: number; mid?: boolean };
+  // fs: font size (default 20, 10–96); mid: `a` is the text's centre, not its start.
+  // b / i: bold, italic.
+  | { g?: string; t: "text"; c: Color; a: Pt; s: string; id?: string; fs?: number; mid?: boolean; b?: boolean; i?: boolean };
 
 const num = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : 0);
 const pt = (v: unknown): Pt => (Array.isArray(v) ? [num(v[0], WORLD.x0, WORLD.x1), num(v[1], WORLD.y0, WORLD.y1)] : [0, 0]);
@@ -78,8 +83,10 @@ export function cleanShapes(raw: unknown): Shape[] {
         a: pt(o.a),
         s: o.s.slice(0, 120),
         ...(id ? { id } : {}),
-        ...(typeof o.fs === "number" && o.fs >= 10 && o.fs <= 40 && Math.round(o.fs) !== 20 ? { fs: Math.round(o.fs) } : {}),
+        ...(typeof o.fs === "number" && o.fs >= MIN_FONT && o.fs <= MAX_FONT && Math.round(o.fs) !== 20 ? { fs: Math.round(o.fs) } : {}),
         ...(o.mid === true ? { mid: true } : {}),
+        ...(o.b === true ? { b: true } : {}),
+        ...(o.i === true ? { i: true } : {}),
       });
     else continue;
     withGroup(o);
@@ -96,7 +103,7 @@ const clampPt = ([x, y]: Pt): Pt => [Math.max(WORLD.x0, Math.min(WORLD.x1, Math.
 function ownBox(s: Exclude<Shape, LineShape>): Box {
   if (s.t === "text") {
     const fs = s.fs ?? 20;
-    const w = s.s.length * fs * 0.55;
+    const w = s.s.length * fs * (s.b ? 0.6 : 0.55);
     const x0 = s.mid ? s.a[0] - w / 2 : s.a[0];
     const y0 = s.mid ? s.a[1] - fs * 0.6 : s.a[1] - fs;
     return { x0, y0, x1: x0 + w, y1: y0 + fs * 1.25 };
@@ -207,7 +214,7 @@ export function shapeSvg(s: Shape, all: Shape[] = [], themed = false): string {
         : `<ellipse cx="${(s.a[0] + s.b[0]) / 2}" cy="${(s.a[1] + s.b[1]) / 2}" rx="${Math.abs(s.b[0] - s.a[0]) / 2}" ry="${Math.abs(s.b[1] - s.a[1]) / 2}" ${look}/>`;
     }
     case "text":
-      return `<text x="${s.a[0]}" y="${s.a[1]}" font-size="${s.fs ?? 20}" font-family="Inter, system-ui, sans-serif" fill="${col}"${s.mid ? ' text-anchor="middle" dominant-baseline="central"' : ""}>${esc(s.s)}</text>`;
+      return `<text x="${s.a[0]}" y="${s.a[1]}" font-size="${s.fs ?? 20}" font-family="Inter, system-ui, sans-serif" fill="${col}"${s.b ? ' font-weight="700"' : ""}${s.i ? ' font-style="italic"' : ""}${s.mid ? ' text-anchor="middle" dominant-baseline="central"' : ""}>${esc(s.s)}</text>`;
   }
 }
 
@@ -309,4 +316,41 @@ export function tooSmall(s: Shape): boolean {
   if (s.t === "line") return !s.fa && !s.fb && Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) < 5;
   const b = ownBox(s);
   return b.x1 - b.x0 < 4 && b.y1 - b.y0 < 4;
+}
+
+// ── Auto-align while dragging ──────────────────────────────────────────
+
+// Lines drawn where a dragged box lines up with others: x = vertical lines,
+// y = horizontal ones (board coordinates).
+export type Guides = { x: number[]; y: number[] };
+
+const lines = (b: Box, axis: "x" | "y") => (axis === "x" ? [b.x0, (b.x0 + b.x1) / 2, b.x1] : [b.y0, (b.y0 + b.y1) / 2, b.y1]);
+
+// How far to nudge a dragged box so its edges or centre line up with those of
+// the other boxes, when one is within `threshold`; plus the lines to draw.
+export function snapBox(box: Box, others: Box[], threshold: number): { dx: number; dy: number; guides: Guides } {
+  const best = (axis: "x" | "y") => {
+    let d = 0;
+    let min = threshold + 1;
+    for (const o of others) {
+      for (const a of lines(box, axis)) {
+        for (const b of lines(o, axis)) {
+          if (Math.abs(b - a) < min) {
+            min = Math.abs(b - a);
+            d = b - a;
+          }
+        }
+      }
+    }
+    return min <= threshold ? d : 0;
+  };
+  const dx = best("x");
+  const dy = best("y");
+  const moved: Box = { x0: box.x0 + dx, x1: box.x1 + dx, y0: box.y0 + dy, y1: box.y1 + dy };
+  const guides: Guides = { x: [], y: [] };
+  for (const axis of ["x", "y"] as const) {
+    const mine = lines(moved, axis);
+    for (const o of others) for (const b of lines(o, axis)) if (mine.some((a) => Math.abs(a - b) < 0.5) && !guides[axis].includes(b)) guides[axis].push(b);
+  }
+  return { dx, dy, guides };
 }

@@ -5,7 +5,7 @@ import { ask } from "@/app/ui/PopupHost";
 import { useT } from "@/app/LangProvider";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
-import { addUnitToMap, createContentSection, deleteContentSection, listClassroomFiles, movePage, renamePage, renameUnit, reorderPages, setUnitClassroom } from "./actions";
+import { addUnitToMap, createContentSection, deleteBrainDump, deleteContentSection, deleteNote, listClassroomFiles, movePage, renamePage, renameUnit, reorderPages, setUnitClassroom } from "./actions";
 import { useRouter } from "next/navigation";
 import { MapIcon } from "@/app/icons";
 import { ImportSlides } from "./ImportSlides";
@@ -62,6 +62,8 @@ export function PagesBoard({
   const [newUnit, setNewUnit] = useState<string | null>(null);
   const [classroomUnits, setClassroomUnits] = useState<string[] | null>(null);
   const [renaming, setRenaming] = useState<{ card: PageCard; x: number; y: number } | null>(null);
+  // Right-click a page: Rename / Delete.
+  const [menu, setMenu] = useState<{ card: PageCard; x: number; y: number } | null>(null);
   const [, startTransition] = useTransition();
   const router = useRouter();
 
@@ -75,6 +77,16 @@ export function PagesBoard({
     setCards((cs) => cs.map((c) => (c.key === card.key ? { ...c, title: trimmed } : c)));
     startTransition(async () => {
       await renamePage(pursuitId, { dumpId: card.dumpId, noteId: card.noteId }, trimmed);
+      router.refresh();
+    });
+  }
+
+  async function remove(card: PageCard) {
+    if (!(await ask.confirm(t("¿Eliminar esta página? No se puede deshacer."), { danger: true }))) return;
+    setCards((cs) => cs.filter((c) => c.key !== card.key));
+    startTransition(async () => {
+      if (card.dumpId) await deleteBrainDump(pursuitId, card.dumpId);
+      else if (card.noteId) await deleteNote(pursuitId, card.noteId);
       router.refresh();
     });
   }
@@ -138,6 +150,27 @@ export function PagesBoard({
 
   return (
     <div className="flex flex-col gap-4">
+      {menu && (
+        <div className="fixed inset-0 z-50" onMouseDown={(e) => e.target === e.currentTarget && setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }}>
+          <div role="menu" className="absolute flex w-44 flex-col rounded-lg bg-white p-1 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]" style={{ left: menu.x, top: menu.y }}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                renameDone.current = false;
+                setRenaming({ card: menu.card, x: menu.x, y: menu.y });
+                setMenu(null);
+              }}
+              className="rounded-md px-2.5 py-1.5 text-left hover:bg-chip"
+            >
+              {t("Renombrar")}
+            </button>
+            <button type="button" role="menuitem" onClick={() => { setMenu(null); void remove(menu.card); }} className="rounded-md px-2.5 py-1.5 text-left text-red-600 hover:bg-chip">
+              {t("Eliminar")}
+            </button>
+          </div>
+        </div>
+      )}
       {renaming && (
         <div className="fixed inset-0 z-50" onMouseDown={(e) => e.target === e.currentTarget && setRenaming(null)}>
           <form
@@ -145,18 +178,31 @@ export function PagesBoard({
               e.preventDefault();
               rename(renaming.card, new FormData(e.currentTarget).get("title") as string);
             }}
-            className="absolute w-72 rounded-lg bg-white p-2 shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]"
+            className="absolute w-[min(26rem,calc(100vw-1.5rem))] rounded-lg bg-white p-2 shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]"
             style={{ left: renaming.x, top: renaming.y }}
           >
-            <input
+            {/* A box that grows with the title, so all of it is visible. */}
+            <textarea
               name="title"
               autoFocus
+              rows={Math.min(5, Math.max(1, Math.ceil(renaming.card.title.length / 38)))}
               defaultValue={renaming.card.title}
               onFocus={(e) => e.currentTarget.select()}
-              onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
+              onInput={(e) => {
+                const el = e.currentTarget;
+                el.style.height = "auto";
+                el.style.height = `${el.scrollHeight}px`;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setRenaming(null);
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
               onBlur={(e) => rename(renaming.card, e.currentTarget.value)}
               aria-label={t("Título de la página")}
-              className="w-full rounded-md border border-border-subtle px-2 py-1.5 text-sm outline-none focus:border-ink/30"
+              className="block w-full resize-none rounded-md border border-border-subtle px-2 py-1.5 text-sm leading-snug outline-none focus:border-ink/30"
             />
           </form>
         </div>
@@ -290,8 +336,7 @@ export function PagesBoard({
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
-                    renameDone.current = false;
-                    setRenaming({ card: c, x: Math.min(e.clientX, window.innerWidth - 300), y: Math.min(e.clientY, window.innerHeight - 80) });
+                    setMenu({ card: c, x: Math.max(8, Math.min(e.clientX, window.innerWidth - 420)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 160)) });
                   }}
                   className={`group/card flex flex-col gap-2 rounded-md bg-white py-2.5 pr-3 pl-1.5 shadow-[0_0_0_1px_rgba(15,15,15,.06),0_1px_2px_rgba(15,15,15,.06)] transition-shadow hover:shadow-[0_0_0_1px_rgba(15,15,15,.08),0_4px_10px_rgba(15,15,15,.08)] ${
                     dragging === c.key ? "opacity-40" : ""

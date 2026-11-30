@@ -4,7 +4,7 @@ import { useT } from "@/app/LangProvider";
 import { useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import Image from "@tiptap/extension-image";
-import { BOARD_COLORS, colorOf, paintOf, type Color, type Fill, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
+import { BOARD_COLORS, FONT_SIZES, colorOf, paintOf, snapBox as alignBox, type Box, type Color, type Fill, type Guides, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
 import { saveBoard } from "@/app/pursuits/[id]/boards";
 
 type Tool = "select" | "pen" | "line" | "arrow" | "rect" | "ellipse" | "text";
@@ -38,6 +38,25 @@ function removeShapes(shapes: Shape[], gone: number[]): Shape[] {
     });
 }
 
+// Text size and style: A− / size / A+, bold, italic. Used on a selected text
+// and (for the next one) while the text tool is on.
+function TextMenu({ fs, b, i, onFs, onB, onI }: { fs: number; b: boolean; i: boolean; onFs: (v: number) => void; onB: () => void; onI: () => void }) {
+  const t = useT();
+  const smaller = [...FONT_SIZES].reverse().find((x) => x < fs) ?? FONT_SIZES[0];
+  const bigger = FONT_SIZES.find((x) => x > fs) ?? FONT_SIZES[FONT_SIZES.length - 1];
+  const btn = (on: boolean) => `grid size-7 place-items-center rounded-md text-[13px] ${on ? "bg-chip text-ink" : "text-ink-muted hover:bg-chip hover:text-ink"}`;
+  const keep = (e: React.MouseEvent) => e.preventDefault();
+  return (
+    <span className="flex items-center gap-0.5" onMouseDown={keep}>
+      <button type="button" title={t("Letra más pequeña")} aria-label={t("Letra más pequeña")} onClick={() => onFs(smaller)} className={`${btn(false)} text-[11px] font-bold`}>A−</button>
+      <span className="min-w-6 text-center text-xs text-ink-muted tabular-nums">{fs}</span>
+      <button type="button" title={t("Letra más grande")} aria-label={t("Letra más grande")} onClick={() => onFs(bigger)} className={`${btn(false)} font-bold`}>A+</button>
+      <button type="button" title={t("Negrita (Ctrl+B)")} aria-label={t("Negrita (Ctrl+B)")} aria-pressed={b} onClick={onB} className={`${btn(b)} font-extrabold`}>B</button>
+      <button type="button" title={t("Cursiva (Ctrl+I)")} aria-label={t("Cursiva (Ctrl+I)")} aria-pressed={i} onClick={onI} className={`${btn(i)} italic`}>I</button>
+    </span>
+  );
+}
+
 // A whiteboard inside a page: draw with pen, line, rectangle, circle or
 // text in four colours; saves itself a moment after each change.
 // done: ✓ pressed, so only the drawing shows (no toolbar, grid or frame);
@@ -48,6 +67,24 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState<Color>(0);
   const [palette, setPalette] = useState(false);
+  // Auto-align while dragging (lines up with other shapes); Ctrl while dragging
+  // moves freely. Remembered on this device.
+  const [snapOn, setSnapOn] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("board-snap") === "off") setSnapOn(false);
+    } catch {}
+  }, []);
+  const toggleSnap = () =>
+    setSnapOn((on) => {
+      try {
+        localStorage.setItem("board-snap", on ? "off" : "on");
+      } catch {}
+      return !on;
+    });
+  const [guides, setGuides] = useState<Guides | null>(null);
+  // Size and style for the next text (and what the text menu shows while the text tool is on).
+  const [textStyle, setTextStyle] = useState<{ fs: number; b: boolean; i: boolean }>({ fs: 20, b: false, i: false });
   // Fill for boxes and circles: none → soft tint → solid.
   const [fill, setFill] = useState<Fill | null>(null);
   const pickFill = () => {
@@ -70,6 +107,8 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
   };
   const [draft, setDraft] = useState<Shape | null>(null);
   const svg = useRef<SVGSVGElement>(null);
+  // The last pointer-down with the select tool, to spot a double-click.
+  const lastDown = useRef({ t: 0, x: 0, y: 0, clean: false });
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   // A narrow board (in a column) is taller for its width, so there's room to draw.
@@ -98,7 +137,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
   const [snap, setSnap] = useState<number | null>(null);
   // Typing on the board, Canva-style: a box right where you clicked.
   // `edit` = index of the text being changed (it's hidden meanwhile).
-  const [typing, setTypingState] = useState<{ x: number; y: number; value: string; c: Color; edit: number | null; k: number; fs?: number; mid?: boolean; id?: string } | null>(null);
+  const [typing, setTypingState] = useState<{ x: number; y: number; value: string; c: Color; edit: number | null; k: number; fs?: number; mid?: boolean; id?: string; b?: boolean; i?: boolean } | null>(null);
   // Mirrors `typing` so a click outside and the box's blur save it only once.
   const typingRef = useRef(typing);
   const setTyping = (v: typeof typing) => {
@@ -160,6 +199,29 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => saveBoard(id, next), 600);
   };
+  // Ctrl/⌘ + B or I on a selected text: bold / italic. Only while you're working
+  // on this board (the last click was inside it), so the page's own text isn't touched.
+  const active = useRef(false);
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      active.current = !!wrap.current?.contains(e.target as Node);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (!active.current || typing || selected === null || !shapes || !(e.ctrlKey || e.metaKey)) return;
+      const cur = shapes[selected];
+      const k = e.key.toLowerCase();
+      if (cur?.t !== "text" || (k !== "b" && k !== "i")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      commit(shapes.map((sh, j) => (j === selected ? ({ ...sh, ...(k === "b" ? { b: !cur.b } : { i: !cur.i }) } as Shape) : sh)));
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("keydown", key, true);
+    };
+  });
   // Zoom (50%-400%) and pan: the part of the board on screen.
   const vbW = BOARD_W / view.z;
   const vbH = frameH / view.z;
@@ -191,7 +253,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
     const value = typing.value.trim().slice(0, 120);
     const rest = typing.edit === null ? shapes : shapes.filter((_, i) => i !== typing.edit);
     const at = typing.edit === null ? rest.length : typing.edit;
-    const shape: Shape = { t: "text", c: typing.c, a: [typing.x, typing.y], s: value, ...(typing.fs ? { fs: typing.fs } : {}), ...(typing.mid ? { mid: true } : {}), ...(typing.id ? { id: typing.id } : {}) };
+    const shape: Shape = { t: "text", c: typing.c, a: [typing.x, typing.y], s: value, ...(typing.fs && typing.fs !== 20 ? { fs: typing.fs } : {}), ...(typing.mid ? { mid: true } : {}), ...(typing.id ? { id: typing.id } : {}), ...(typing.b ? { b: true } : {}), ...(typing.i ? { i: true } : {}) };
     const next = value ? [...rest.slice(0, at), shape, ...rest.slice(at)] : rest;
     setTyping(null);
     if (value || typing.edit !== null) commit(next);
@@ -211,6 +273,63 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
   const grouped = !!manyBox && !!shapes[many[0]]?.g && many.every((i) => shapes[i]?.g === shapes[many[0]].g);
   const all = draft ? [...shown, draft] : shown;
   const sel = selected !== null ? shown[selected] : undefined;
+  // The toolbar shows what's selected: its colour and fill (else what you'd draw with).
+  const selOne = selected !== null ? shapes[selected] : many.length ? shapes[many[0]] : undefined;
+  const shownColor: Color = selOne ? selOne.c : color;
+  const shownFill: Fill | null = selOne ? (selOne.t === "rect" || selOne.t === "ellipse" ? (selOne.f ?? null) : null) : fill;
+  const editText = (i: number, patch: { fs?: number; b?: boolean; i?: boolean }) => {
+    const cur = shapes[i];
+    if (cur?.t !== "text") return;
+    commit(shapes.map((sh, j) => (j === i ? ({ ...sh, ...patch } as Shape) : sh)));
+  };
+  // Double-click with the select tool: a text opens for editing, a box lets you
+  // write in it. (Detected on the second pointer-down: the browser's own
+  // dblclick doesn't arrive on this SVG.) Returns whether it started typing.
+  const editAt = (clientX: number, clientY: number): boolean => {
+    const r = svg.current!.getBoundingClientRect();
+    const p: [number, number] = [Math.round(view.x + ((clientX - r.left) / r.width) * vbW), Math.round(view.y + ((clientY - r.top) / r.height) * vbH)];
+    const hit = hitShape(shapes, p);
+    if (hit < 0) return false;
+    const cur = shapes[hit];
+    const k = r.width / vbW;
+    if (cur.t === "text") {
+      setSelected(null);
+      setMany([]);
+      setTyping({ x: cur.a[0], y: cur.a[1], value: cur.s, c: cur.c, edit: hit, k, fs: cur.fs, mid: cur.mid, id: cur.id, b: cur.b, i: cur.i });
+      return true;
+    }
+    if (cur.t !== "rect" && cur.t !== "ellipse") return false;
+    const b = shapeBox(cur);
+    const inside = shapes.findIndex((sh) => {
+      if (sh.t !== "text") return false;
+      const tb = shapeBox(sh);
+      return tb.x0 >= b.x0 - 2 && tb.x1 <= b.x1 + 2 && tb.y0 >= b.y0 - 2 && tb.y1 <= b.y1 + 2;
+    });
+    setSelected(null);
+    setMany([]);
+    const tx = inside >= 0 ? shapes[inside] : null;
+    if (tx && tx.t === "text") setTyping({ x: tx.a[0], y: tx.a[1], value: tx.s, c: tx.c, edit: inside, k, fs: tx.fs, mid: tx.mid, id: tx.id, b: tx.b, i: tx.i });
+    else setTyping({ x: Math.round((b.x0 + b.x1) / 2), y: Math.round((b.y0 + b.y1) / 2), value: "", c: cur.c, edit: null, k, fs: textStyle.fs, mid: true, b: textStyle.b, i: textStyle.i });
+    return true;
+  };
+  // Nudge for a dragged box so it lines up with the others; none with Ctrl held or when off.
+  const snapShift = (box: Box, skip: number[], e: React.PointerEvent): [number, number] => {
+    if (!snapOn || e.ctrlKey || e.metaKey) {
+      setGuides(null);
+      return [0, 0];
+    }
+    // Targets: every other shape except lines, and except labels (a text inside a box).
+    const holders = shapes.flatMap((sh) => (sh.t === "rect" || sh.t === "ellipse" ? [shapeBox(sh)] : []));
+    const others = shapes.flatMap((sh, i) => {
+      if (skip.includes(i) || sh.t === "line") return [];
+      const b = shapeBox(sh, shapes);
+      const label = sh.t === "text" && holders.some((h) => b.x0 >= h.x0 - 2 && b.x1 <= h.x1 + 2 && b.y0 >= h.y0 - 2 && b.y1 <= h.y1 + 2);
+      return label ? [] : [b];
+    });
+    const r = alignBox(box, others, 8 / view.z);
+    setGuides(r.guides.x.length || r.guides.y.length ? r.guides : null);
+    return [r.dx, r.dy];
+  };
   const box = sel ? shapeBox(sel, shown) : null;
   const geo = sel?.t === "line" ? lineGeometry(sel, shown) : null;
   const middle = sel?.t === "line" ? lineMiddle(sel, shown) : null;
@@ -256,7 +375,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
         <span className="mx-1 h-5 w-px bg-border-subtle" />
         <span className="relative">
           <button type="button" title={t("Color")} aria-label={t("Color")} aria-expanded={palette} onClick={() => setPalette((o) => !o)} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
-            <span className="size-5 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.15)]" style={{ background: paintOf(color) }} />
+            <span className="size-5 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.15)]" style={{ background: paintOf(shownColor) }} />
           </button>
           {palette && (
             <span className="absolute top-full left-0 z-20 mt-1.5 flex items-center gap-1.5 rounded-xl border border-border-subtle bg-white p-2 shadow-lg">
@@ -269,7 +388,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
                     pick(c);
                     setPalette(false);
                   }}
-                  className={`size-6 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.12)] ${colorOf(c) === colorOf(color) ? "ring-2 ring-ink ring-offset-2" : ""}`}
+                  className={`size-6 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.12)] ${colorOf(c) === colorOf(shownColor) ? "ring-2 ring-ink ring-offset-2" : ""}`}
                   style={{ background: paintOf(c) }}
                 />
               ))}
@@ -277,8 +396,33 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           )}
         </span>
         <button type="button" title={t("Relleno")} aria-label={t("Relleno")} onClick={pickFill} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
-          <span className="size-[18px] rounded-[5px] border-2" style={{ borderColor: paintOf(color), background: fill === "solid" ? paintOf(color) : fill === "soft" ? `color-mix(in srgb, ${paintOf(color)} 18%, transparent)` : "transparent" }} />
+          <span className="size-[18px] rounded-[5px] border-2" style={{ borderColor: paintOf(shownColor), background: shownFill === "solid" ? paintOf(shownColor) : shownFill === "soft" ? `color-mix(in srgb, ${paintOf(shownColor)} 18%, transparent)` : "transparent" }} />
         </button>
+        <button type="button" title={t("Alineación automática (Ctrl al arrastrar: libre)")} aria-label={t("Alineación automática")} aria-pressed={snapOn} onClick={toggleSnap} className={`grid size-8 place-items-center rounded-lg ${snapOn ? "bg-chip text-ink" : "text-ink-muted hover:text-ink"}`}>
+          {S("M5 3v8a7 7 0 0 0 14 0V3|M5 7h4|M15 7h4")}
+        </button>
+        {tool === "text" && (
+          <>
+            <span className="mx-1 h-5 w-px bg-border-subtle" />
+            <TextMenu
+              fs={typing?.fs ?? textStyle.fs}
+              b={typing ? !!typing.b : textStyle.b}
+              i={typing ? !!typing.i : textStyle.i}
+              onFs={(v) => {
+                setTextStyle((x) => ({ ...x, fs: v }));
+                if (typing) setTyping({ ...typing, fs: v });
+              }}
+              onB={() => {
+                setTextStyle((x) => ({ ...x, b: !(typing ? !!typing.b : x.b) }));
+                if (typing) setTyping({ ...typing, b: !typing.b });
+              }}
+              onI={() => {
+                setTextStyle((x) => ({ ...x, i: !(typing ? !!typing.i : x.i) }));
+                if (typing) setTyping({ ...typing, i: !typing.i });
+              }}
+            />
+          </>
+        )}
         <span className="mx-1 h-5 w-px bg-border-subtle" />
         <button type="button" title={t("Deshacer")} aria-label={t("Deshacer")} disabled={!shapes.length} onClick={() => commit(shapes.slice(0, -1))} className="grid size-8 place-items-center rounded-lg text-ink-muted hover:text-ink disabled:opacity-30">
           {S("M9 14 4 9l5-5|M4 9h10a6 6 0 0 1 0 12h-3")}
@@ -315,6 +459,16 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
         onPointerDown={(e) => {
           const p = at(e);
           if (tool === "select") {
+            // Second quick click on a text or box: edit it.
+            const prev = lastDown.current;
+            lastDown.current = { t: e.timeStamp, x: e.clientX, y: e.clientY, clean: false };
+            if (prev.clean && e.timeStamp - prev.t < 400 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6) {
+              lastDown.current.t = 0;
+              if (editAt(e.clientX, e.clientY)) {
+                e.preventDefault();
+                return;
+              }
+            }
             // On the corner handle: resize. On a shape: pick it and move it.
             const cur = selected !== null ? shapes[selected] : null;
             if (cur?.t === "line") {
@@ -386,8 +540,8 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
               return p[0] >= b.x0 - 6 && p[0] <= b.x1 + 6 && p[1] >= b.y0 - 6 && p[1] <= b.y1 + 6;
             });
             const old = hit >= 0 ? shapes[hit] : null;
-            if (old && old.t === "text") setTyping({ x: old.a[0], y: old.a[1], value: old.s, c: old.c, edit: hit, k, fs: old.fs, mid: old.mid, id: old.id });
-            else setTyping({ x: p[0], y: p[1] + 7, value: "", c: color, edit: null, k });
+            if (old && old.t === "text") setTyping({ x: old.a[0], y: old.a[1], value: old.s, c: old.c, edit: hit, k, fs: old.fs, mid: old.mid, id: old.id, b: old.b, i: old.i });
+            else setTyping({ x: p[0], y: p[1] + 7, value: "", c: color, edit: null, k, fs: textStyle.fs, b: textStyle.b, i: textStyle.i });
             return;
           }
           (e.target as Element).setPointerCapture?.(e.pointerId);
@@ -400,14 +554,23 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           }
           if (manyMove) {
             const p = at(e);
-            return setManyMove({ ...manyMove, dx: p[0] - manyMove.from[0], dy: p[1] - manyMove.from[1] });
+            const dx = p[0] - manyMove.from[0];
+            const dy = p[1] - manyMove.from[1];
+            const union = many.map((i) => shapeBox(moveShape(shapes[i], dx, dy, true), shapes)).reduce((u, b) => ({ x0: Math.min(u.x0, b.x0), y0: Math.min(u.y0, b.y0), x1: Math.max(u.x1, b.x1), y1: Math.max(u.y1, b.y1) }));
+            const [sx, sy] = snapShift(union, many, e);
+            return setManyMove({ ...manyMove, dx: dx + sx, dy: dy + sy });
           }
           if (marquee) return setMarquee({ ...marquee, b: at(e) });
           if (moving) {
             const p = at(e);
             const o = moving.orig;
             let live: Shape = o;
-            if (moving.kind === "move") live = moveShape(o, p[0] - moving.from[0], p[1] - moving.from[1]);
+            if (moving.kind === "move") {
+              const dx = p[0] - moving.from[0];
+              const dy = p[1] - moving.from[1];
+              const [sx, sy] = snapShift(shapeBox(moveShape(o, dx, dy), shapes), selected !== null ? [selected, ...(moving.riders ?? [])] : [], e);
+              live = moveShape(o, dx + sx, dy + sy);
+            }
             else if (moving.kind === "resize") live = resizeShape(o, p);
             else if (o.t === "line" && moving.kind === "bend") live = { ...o, bend: bendFor(o, shapes, p) };
             else if (o.t === "line") {
@@ -422,8 +585,11 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           if (draft.t === "line") setSnap(attachTarget(shapes, p) >= 0 ? attachTarget(shapes, p) : null);
           setDraft(draft.t === "pen" ? { ...draft, p: [...draft.p, p] } : draft.t === "text" ? draft : { ...draft, b: p });
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
           setSnap(null);
+          setGuides(null);
+          // A clean click (the pointer didn't travel) can be the first half of a double-click.
+          lastDown.current.clean = Math.hypot(e.clientX - lastDown.current.x, e.clientY - lastDown.current.y) < 4;
           if (panning) return setPanning(null);
           if (manyMove) {
             if (manyMove.dx || manyMove.dy) commit(shapes.map((sh, i) => (many.includes(i) ? moveShape(sh, manyMove.dx, manyMove.dy, true) : sh)));
@@ -470,6 +636,16 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           className="pointer-events-none absolute rounded-md bg-[#2383e2]/10 ring-2 ring-[#2383e2]"
           style={{ left: px(snapBox.x0 - 6), top: py(snapBox.y0 - 6), width: sw(snapBox.x1 - snapBox.x0 + 12), height: sh(snapBox.y1 - snapBox.y0 + 12) }}
         />
+      )}
+      {guides && (
+        <>
+          {guides.x.map((x) => (
+            <span key={`gx${x}`} className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#e255a1]" style={{ left: px(x) }} />
+          ))}
+          {guides.y.map((y) => (
+            <span key={`gy${y}`} className="pointer-events-none absolute right-0 left-0 h-px bg-[#e255a1]" style={{ top: py(y) }} />
+          ))}
+        </>
       )}
       {marquee && (
         <span
@@ -558,6 +734,12 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
                     {S(d)}
                   </button>
                 ))}
+            {sel?.t === "text" && selected !== null && (
+              <>
+                <TextMenu fs={sel.fs ?? 20} b={!!sel.b} i={!!sel.i} onFs={(v) => editText(selected, { fs: v })} onB={() => editText(selected, { b: !sel.b })} onI={() => editText(selected, { i: !sel.i })} />
+                <span className="mx-0.5 h-4 w-px bg-border-subtle" />
+              </>
+            )}
             <button
               type="button"
               title={t("Eliminar")}
@@ -584,6 +766,11 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           onBlur={finishTyping}
           onKeyDown={(e) => {
             e.stopPropagation();
+            if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "b" || e.key.toLowerCase() === "i")) {
+              e.preventDefault();
+              setTyping({ ...typing, ...(e.key.toLowerCase() === "b" ? { b: !typing.b } : { i: !typing.i }) });
+              return;
+            }
             if (e.key === "Enter") finishTyping();
             if (e.key === "Escape") {
               typingRef.current = null;
@@ -599,6 +786,8 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
             textAlign: typing.mid ? "center" : undefined,
             lineHeight: 1,
             fontFamily: "Inter, system-ui, sans-serif",
+            fontWeight: typing.b ? 700 : undefined,
+            fontStyle: typing.i ? "italic" : undefined,
             color: paintOf(typing.c),
             width: `${Math.max(4, typing.value.length + 2)}ch`,
             maxWidth: `calc(100% - ${px(typing.x)})`,
