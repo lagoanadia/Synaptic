@@ -1347,4 +1347,6 @@ export const de: Record<string, string> = {
   "Alineación automática": "Automatisch ausrichten",
   "Letra más pequeña": "Kleinere Schrift",
   "Letra más grande": "Größere Schrift",
+  "Reconocido como": "Erkannt als",
+  "Reemplazar por el texto": "Durch den Text ersetzen",
 };

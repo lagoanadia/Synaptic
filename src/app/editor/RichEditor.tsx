@@ -25,6 +25,7 @@ import { Callout } from "./callout";
 import { Indentation } from "./indentation";
 import { docToText, textToDoc } from "@/lib/richText";
 import { termMatches, type TermHint } from "@/lib/terms";
+import { kindsFor, preview, recognisedAs, reformat, type Kind } from "@/lib/imageText";
 
 // Ordered lists can be numbered (1. 2.) or lettered (a. b.) — the stored
 // format has both, so the editor needs to tell them apart.
@@ -1181,7 +1182,9 @@ async function asJpeg(file: File): Promise<string> {
 }
 
 // Under a screenshot just pasted: "¿Es texto? Lo puedo escribir por ti" —
-// the AI reads it and the text takes the image's place; or keep the image.
+// the AI reads it, says what it recognised (a numbered list, a table…) and
+// lets you paste it as another kind (like a selection out of a PDF); then the
+// text takes the image's place. Or keep the image.
 function ImageToText({
   editor,
   wrap,
@@ -1199,6 +1202,9 @@ function ImageToText({
   const [at, setAt] = useState<{ top: number; left: number; width: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What the AI read, and the kind it will be pasted as.
+  const [read, setRead] = useState<string | null>(null);
+  const [kind, setKind] = useState<Kind>("auto");
   const findImage = () => {
     let pos = -1;
     editor.state.doc.descendants((n, p) => {
@@ -1236,16 +1242,26 @@ function ImageToText({
     try {
       const r = await onImageToText(await asJpeg(offer.file));
       if (r.error || !r.text) throw new Error(r.error ?? t("Inténtalo de nuevo"));
-      const pos = findImage();
-      if (pos < 0) return onDone();
-      const nodes = editor.schema.nodeFromJSON({ type: "doc", content: textToDoc(r.text).content ?? [] }).content;
-      editor.view.dispatch(editor.state.tr.replaceWith(pos, pos + 1, nodes));
-      onDone();
+      setRead(r.text);
+      setKind("auto");
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Inténtalo de nuevo"));
-      setBusy(false);
     }
+    setBusy(false);
   }
+
+  // The image becomes the text, as the chosen kind.
+  function paste() {
+    if (!read) return;
+    const pos = findImage();
+    if (pos < 0) return onDone();
+    const nodes = editor.schema.nodeFromJSON({ type: "doc", content: textToDoc(reformat(read, kind) ?? read).content ?? [] }).content;
+    editor.view.dispatch(editor.state.tr.replaceWith(pos, pos + 1, nodes));
+    onDone();
+  }
+  const kinds = read ? kindsFor(read) : [];
+  const KIND_NAME: Record<Exclude<Kind, "auto">, string> = { text: "Texto", title: "Título", list: "Lista", table: "Tabla" };
+  const kindLabel = read ? (kind === "auto" ? `Auto · ${recognisedAs(read).map((x) => t(x)).join(" + ")}` : t(KIND_NAME[kind])) : "";
 
   if (!at) return null;
   return (
@@ -1254,13 +1270,40 @@ function ImageToText({
       style={{ top: at.top, left: at.left, width: at.width }}
       onMouseDown={(e) => e.preventDefault()}
     >
-      <span className={`min-w-0 flex-1 ${error ? "text-red-500" : "text-ink-muted"}`}>{error ?? (busy ? t("Leyendo la captura…") : t("¿Es texto? Lo puedo escribir por ti."))}</span>
-      <button type="button" onClick={toText} disabled={busy} className="rounded-full bg-accent px-3 py-1.5 font-semibold text-white hover:brightness-95 disabled:opacity-60">
-        {t("Aa Pasar a texto")}
-      </button>
-      <button type="button" onClick={onDone} disabled={busy} className="rounded-full bg-chip px-3 py-1.5 font-semibold text-ink hover:bg-hover disabled:opacity-60">
-        {t("Dejar imagen")}
-      </button>
+      {read ? (
+        <>
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="flex flex-wrap items-center gap-1.5 text-ink-muted">
+              {t("Reconocido como")}
+              <button
+                type="button"
+                onClick={() => setKind(kinds[(kinds.indexOf(kind) + 1) % kinds.length])}
+                title={t("Cambiar cómo se pega (título, lista, tabla, texto)")}
+                className="rounded-full bg-chip px-2.5 py-1 font-semibold text-ink hover:bg-hover"
+              >
+                {kindLabel}
+              </button>
+            </span>
+            <span className="line-clamp-2 text-xs text-ink-faint">{preview(reformat(read, kind) ?? read)}</span>
+          </span>
+          <button type="button" onClick={paste} className="rounded-full bg-accent px-3 py-1.5 font-semibold text-white hover:brightness-95">
+            {t("Reemplazar por el texto")}
+          </button>
+          <button type="button" onClick={onDone} className="rounded-full bg-chip px-3 py-1.5 font-semibold text-ink hover:bg-hover">
+            {t("Dejar imagen")}
+          </button>
+        </>
+      ) : (
+        <>
+          <span className={`min-w-0 flex-1 ${error ? "text-red-500" : "text-ink-muted"}`}>{error ?? (busy ? t("Leyendo la captura…") : t("¿Es texto? Lo puedo escribir por ti."))}</span>
+          <button type="button" onClick={toText} disabled={busy} className="rounded-full bg-accent px-3 py-1.5 font-semibold text-white hover:brightness-95 disabled:opacity-60">
+            {t("Aa Pasar a texto")}
+          </button>
+          <button type="button" onClick={onDone} disabled={busy} className="rounded-full bg-chip px-3 py-1.5 font-semibold text-ink hover:bg-hover disabled:opacity-60">
+            {t("Dejar imagen")}
+          </button>
+        </>
+      )}
     </div>
   );
 }

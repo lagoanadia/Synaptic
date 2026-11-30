@@ -1347,4 +1347,6 @@ export const en: Record<string, string> = {
   "Alineación automática": "Auto-align",
   "Letra más pequeña": "Smaller text",
   "Letra más grande": "Bigger text",
+  "Reconocido como": "Recognised as",
+  "Reemplazar por el texto": "Replace with the text",
 };
