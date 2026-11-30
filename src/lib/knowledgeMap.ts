@@ -4,7 +4,9 @@
 // the picture is stable between renders and testable.
 
 export type MapStatus = "NEW" | "SEEN" | "REREAD" | "UNDERSTOOD" | "MASTERED";
-export type MapNode = { id: string; title: string; status: MapStatus; statusAt: Date | string | null; depth: number; parentId: string | null; href: string };
+// links: other concepts it relates to beyond its parent (saved links, and
+// concepts from the same topic in the notes — lib/topicLinks).
+export type MapNode = { id: string; title: string; status: MapStatus; statusAt: Date | string | null; depth: number; parentId: string | null; href: string; links?: string[] };
 export type MapCluster = { id: string; label: string; color: string; nodes: MapNode[] };
 
 export type DotState = "todo" | "known" | "fading";

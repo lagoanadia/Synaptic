@@ -3,11 +3,14 @@
 import { useT } from "@/app/LangProvider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { dotState, focusHeight, type MapCluster } from "@/lib/knowledgeMap";
+import { dotState, type MapCluster } from "@/lib/knowledgeMap";
 
 type P = { x: number; y: number; vx: number; vy: number; pinned: boolean };
 
-const W = 520;
+// Wide rather than tall; the graph is fitted into this box (auto-zoom)
+// until you pan or zoom yourself.
+const W = 720;
+const H = 500;
 
 // One unit's map you can move around (as in the first version): drag a
 // dot, drag the background to pan, wheel to zoom, click a dot to open it.
@@ -26,21 +29,45 @@ export function DraggableMap({
   const t = useT();
   const router = useRouter();
   const nodes = cluster.nodes;
-  const H = focusHeight(nodes.length);
   const pos = useRef(new Map<string, P>());
   const alpha = useRef(1);
   const [snap, setSnap] = useState<Record<string, { x: number; y: number }>>({});
   const [hover, setHover] = useState<string | null>(null);
-  const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+  // null = fitted to the graph automatically; set once you pan or zoom.
+  const [manual, setView] = useState<{ x: number; y: number; k: number } | null>(null);
+  // The whole graph centred in the box, as big as fits (it follows the
+  // dots as they settle).
+  const fit = useMemo(() => {
+    const ps = Object.values(snap);
+    if (!ps.length) return { x: 0, y: 0, k: 1 };
+    const xs = ps.map((p) => p.x);
+    const ys = ps.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const k = Math.min(1.8, (W - 140) / Math.max(x1 - x0, 1), (H - 80) / Math.max(y1 - y0, 1));
+    return { k, x: W / 2 - ((x0 + x1) / 2) * k, y: H / 2 - ((y0 + y1) / 2) * k + 6 };
+  }, [snap]);
+  const view = manual ?? fit;
   const drag = useRef<{ id: string | null; startX: number; startY: number; moved: boolean; vx: number; vy: number } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [adding, setAdding] = useState<{ text: string; busy: boolean; error: string | null } | null>(null);
   // Read once (lazy initial state), so render stays pure.
   const [now] = useState(Date.now);
 
+  // Parent → child, plus the links between concepts (same topic in the
+  // notes, or saved), once per pair.
   const edges = useMemo(() => {
     const ids = new Set(nodes.map((n) => n.id));
-    return nodes.filter((n) => n.parentId && ids.has(n.parentId)).map((n) => ({ from: n.parentId!, to: n.id }));
+    const seen = new Set<string>();
+    const out: { from: string; to: string; tree: boolean }[] = [];
+    const push = (from: string, to: string, tree: boolean) => {
+      const key = [from, to].sort().join("|");
+      if (from === to || !ids.has(from) || !ids.has(to) || seen.has(key)) return;
+      seen.add(key);
+      out.push({ from, to, tree });
+    };
+    for (const n of nodes) if (n.parentId) push(n.parentId, n.id, true);
+    for (const n of nodes) for (const l of n.links ?? []) push(n.id, l, false);
+    return out;
   }, [nodes]);
 
   // New dots start on a spiral (near their parent if it's placed) and the
@@ -62,7 +89,7 @@ export function DraggableMap({
     });
     for (const id of [...m.keys()]) if (!nodes.some((n) => n.id === id)) m.delete(id);
     alpha.current = 1;
-  }, [nodes, H]);
+  }, [nodes]);
 
   useEffect(() => {
     let raf = 0;
@@ -119,7 +146,7 @@ export function DraggableMap({
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [edges, H]);
+  }, [edges]);
 
   function toGraph(e: React.PointerEvent | React.WheelEvent) {
     const r = svgRef.current!.getBoundingClientRect();
@@ -147,7 +174,7 @@ export function DraggableMap({
       p.y = g.y;
       alpha.current = Math.max(alpha.current, 0.3);
     } else {
-      setView((v) => ({ ...v, x: d.vx + (g.sx - d.startX), y: d.vy + (g.sy - d.startY) }));
+      setView({ k: view.k, x: d.vx + (g.sx - d.startX), y: d.vy + (g.sy - d.startY) });
     }
   }
 
@@ -164,7 +191,8 @@ export function DraggableMap({
 
   function wheel(e: React.WheelEvent) {
     const g = toGraph(e);
-    setView((v) => {
+    setView((m) => {
+      const v = m ?? view;
       const k = Math.min(3, Math.max(0.4, v.k * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
       return { k, x: g.sx - ((g.sx - v.x) / v.k) * k, y: g.sy - ((g.sy - v.y) / v.k) * k };
     });
@@ -194,7 +222,8 @@ export function DraggableMap({
             const q = snap[e.to];
             if (!p || !q) return null;
             const lit = hover === e.from || hover === e.to;
-            return <line key={`${e.from}-${e.to}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={lit ? color : "#d8d3c9"} strokeWidth={lit ? 1.6 : 1} />;
+            // Same-topic links are a touch lighter than parent → child.
+            return <line key={`${e.from}-${e.to}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={lit ? color : "#d8d3c9"} strokeWidth={lit ? 1.6 : 1} strokeOpacity={e.tree || lit ? 1 : 0.6} />;
           })}
           {nodes.map((n) => {
             const p = snap[n.id];
@@ -256,8 +285,8 @@ export function DraggableMap({
             +
           </button>
         ))}
-      {(view.k !== 1 || view.x !== 0 || view.y !== 0) && (
-        <button type="button" onClick={() => setView({ x: 0, y: 0, k: 1 })} title={t("Centrar")} aria-label={t("Centrar")} className="absolute right-2 bottom-2 grid size-8 place-items-center rounded-md bg-white text-ink-muted shadow-sm hover:text-ink">
+      {manual && (
+        <button type="button" onClick={() => setView(null)} title={t("Centrar")} aria-label={t("Centrar")} className="absolute right-2 bottom-2 grid size-8 place-items-center rounded-md bg-white text-ink-muted shadow-sm hover:text-ink">
           ⌖
         </button>
       )}
