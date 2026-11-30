@@ -1,5 +1,9 @@
 import { BOARD_COLORS } from "@/lib/whiteboard";
 import { parseNoteBlocks, type InlineNode, type ListBlock, type NoteBlock } from "@/lib/text";
+import { FOLDER_COVERS, folderCover } from "@/lib/covers";
+
+// Callouts as on the page: their soft colour (light theme) and emoji.
+const CALLOUT_BG: Record<string, string> = { yellow: "#fbf3db", blue: "#e7f3f8", green: "#edf3ec", red: "#fdebec", gray: "#f1f1ef" };
 
 // Export a page to PDF in Synaptic's look, with the reader's choice of
 // letter, colour, rounding and table stripes. One HTML sheet serves the
@@ -10,7 +14,8 @@ export type FontKey = keyof typeof FONTS;
 export const COLORS = ["#2383e2", "#e0457b", "#2fa36b", "#e8912d", "#8b5cf6", "#37352f"] as const;
 export const RADII = [0, 8, 16] as const;
 export type SheetStyle = { font: FontKey; color: string; radius: number; stripes: boolean };
-export const DEFAULT_STYLE: SheetStyle = { font: "inter", color: "#2383e2", radius: 8, stripes: true };
+// Square corners and plain tables: the sheet looks like the page itself.
+export const DEFAULT_STYLE: SheetStyle = { font: "inter", color: "#2383e2", radius: 0, stripes: false };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -36,12 +41,14 @@ function block(b: NoteBlock): string {
     case "heading":
       return `<h${b.level} class="x-h${b.level}">${inline(b.inline)}</h${b.level}>`;
     case "callout":
-      return `<div class="x-b x-callout">${inline(b.inline)}</div>`;
+      return `<div class="x-b x-callout" style="background:${CALLOUT_BG[b.color ?? "yellow"] ?? CALLOUT_BG.yellow}"><span class="x-emoji">${esc(b.emoji ?? "💡")}</span><div>${
+        b.body ? parseNoteBlocks(b.body).filter((x) => x.type !== "callout").map(block).join("") : `<p class="x-text">${inline(b.inline)}</p>`
+      }</div></div>`;
     case "paragraph":
       return `<p class="x-text">${inline(b.inline)}</p>`;
     case "pdf":
-      // A card, like the one in the page.
-      return `<a class="x-b x-pdf" href="${esc(b.url)}"><span class="x-pdf-art"><i>PDF</i></span><b>${esc(b.title || "PDF")}</b></a>`;
+      // The page's PDF card: its cover colour, a PDF badge, the title below.
+      return `<a class="x-b x-pdf" href="${esc(b.url)}"><span class="x-pdf-cover" style="background:${FOLDER_COVERS[folderCover(b.url, b.cover || null)]}"><span class="x-pdf-tag">PDF</span></span><span class="x-pdf-title">${esc(b.title || "PDF")}</span></a>`;
     case "image":
       return `<div class="x-b"><img class="x-img" src="${esc(b.url)}" alt=""></div>`;
     case "table":
@@ -95,7 +102,7 @@ export function coverCss(): string {
 .x-cover-band .x-cover-in { position: absolute; left: 28px; right: 28px; top: 52%; padding-top: 30px; }
 .x-cover-nb { border-radius: var(--r); background: radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--t) 70%, #fff) 0 9%, transparent 10%) 0 0/56px 56px, radial-gradient(circle at 70% 65%, color-mix(in srgb, var(--t) 85%, #000) 0 12%, transparent 13%) 0 0/72px 72px, var(--t); }
 .x-cover-nb .x-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 18px; background: rgba(0,0,0,.55); }
-.x-cover-nb .x-label { position: absolute; left: 60px; right: 44px; top: 32%; background: #fff; border-radius: 10px; padding: 26px 28px; box-shadow: 0 6px 22px rgba(0,0,0,.3); }
+.x-cover-nb .x-label { position: absolute; left: 60px; right: 44px; top: 32%; background: #fff; border-radius: var(--r); padding: 26px 28px; box-shadow: 0 6px 22px rgba(0,0,0,.3); }
 .x-cover-nb .x-label h1 { font-size: 32px; }
 .x-cover-nb .x-label p { border-top: 1px dashed #ccc; padding-top: 12px; }
 .x-cover-formal { display: flex; flex-direction: column; }
@@ -121,26 +128,29 @@ export function sheetCss(st: SheetStyle): string {
 .x-title { font-size: 28px; font-weight: 700; line-height: 1.2; margin: 0 0 16px; letter-spacing: -0.01em; }
 .x-b, .x-b-list { break-inside: avoid; margin: 0 0 10px; }
 .x-h1 { font-size: 21px; font-weight: 700; margin: 22px 0 8px; break-after: avoid; }
-.x-h2 { font-size: 17px; font-weight: 700; color: var(--c); margin: 18px 0 6px; break-after: avoid; }
+.x-h2 { font-size: 17px; font-weight: 700; margin: 18px 0 6px; break-after: avoid; }
 .x-h3 { font-size: 14.5px; font-weight: 700; margin: 14px 0 4px; break-after: avoid; }
-.x-text { margin: 0 0 8px; orphans: 3; widows: 3; }
+.x-text { margin: 0 0 8px; orphans: 3; widows: 3; white-space: pre-line; }
 .x-list { margin: 0; padding-left: 22px; } .x-list li { margin: 2px 0; } .x-list li::marker { color: var(--c); font-weight: 700; }
-.x-callout { background: color-mix(in srgb, var(--c) 10%, #fff); border-left: 4px solid var(--c); border-radius: ${Math.max(r - 2, 0)}px; padding: 10px 14px; }
-.x-code { background: #1e1e1e; color: #e6e6e6; border-radius: ${Math.max(r - 2, 0)}px; padding: 12px 14px; font: 11.5px/1.55 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+.x-callout { display: flex; gap: 10px; align-items: flex-start; border-radius: ${r}px; padding: 10px 14px; }
+.x-callout .x-text:last-child, .x-callout .x-b:last-child { margin-bottom: 0; }
+.x-emoji { font-size: 15px; line-height: 1.5; flex: none; }
+.x-callout > div { min-width: 0; flex: 1; }
+.x-pdf { display: block; width: 260px; text-decoration: none; border-radius: ${r}px; overflow: hidden; box-shadow: 0 0 0 1px rgba(15,15,15,.08); }
+.x-pdf-cover { display: block; height: 120px; position: relative; }
+.x-pdf-tag { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.45); color: #fff; font: 700 9px system-ui, sans-serif; letter-spacing: .08em; padding: 2px 6px; border-radius: ${r ? 4 : 0}px; }
+.x-pdf-title { display: block; background: #f7f6f3; color: #37352f; padding: 9px 12px; font-weight: 700; font-size: 13px; text-transform: uppercase; }
+.x-code { background: #1e1e1e; color: #e6e6e6; border-radius: ${r}px; padding: 12px 14px; font: 11.5px/1.55 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
 .x-lang { display: block; font: 600 9.5px system-ui, sans-serif; color: #9a9a9a; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .06em; }
-.x-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1.5px solid color-mix(in srgb, var(--c) 35%, #fff); border-radius: var(--r); overflow: hidden; font-size: 12.5px; }
-.x-table th { background: var(--c); color: #fff; text-align: left; font-weight: 600; padding: 8px 12px; }
+.x-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid rgba(13,13,13,.12); border-radius: var(--r); overflow: hidden; font-size: 12.5px; }
+.x-table th { background: #f7f6f3; color: #37352f; text-align: left; font-weight: 600; padding: 8px 12px; border-bottom: 1px solid rgba(13,13,13,.12); }
 .x-table td { padding: 8px 12px; vertical-align: top; }
 .x-table tr { break-inside: avoid; }
 ${st.stripes ? ".x-table tr:nth-child(even) td { background: color-mix(in srgb, var(--c) 7%, #fff); }" : ""}
-.x-table td + td, .x-table th + th { border-left: 1px solid color-mix(in srgb, var(--c) 18%, #fff); }
-.x-table tr + tr td { border-top: 1px solid color-mix(in srgb, var(--c) 18%, #fff); }
+.x-table td + td, .x-table th + th { border-left: 1px solid rgba(13,13,13,.12); }
+.x-table tr + tr td { border-top: 1px solid rgba(13,13,13,.12); }
 .x-img { max-width: 100%; max-height: 420px; border-radius: var(--r); display: block; margin: 0 auto; }
 .x-sheet a { color: var(--c); }
-.x-pdf { display: flex; align-items: center; gap: 12px; width: 300px; border: 1px solid #e3e1dc; border-radius: var(--r); overflow: hidden; text-decoration: none; color: #222 !important; }
-.x-pdf-art { width: 64px; height: 56px; flex-shrink: 0; background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--c) 75%, #000) 0 6px, var(--c) 6px 12px); position: relative; }
-.x-pdf-art i { position: absolute; top: 5px; left: 5px; font-style: normal; font-size: 8px; font-weight: 700; background: #111; color: #fff; border-radius: 3px; padding: 1px 4px; }
-.x-pdf b { font-size: 12px; text-transform: uppercase; letter-spacing: .02em; }
 ${coverCss()}`;
 }
 
