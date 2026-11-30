@@ -9,7 +9,8 @@ import { removeUnitBubble } from "@/app/pursuits/[id]/actions";
 import { FOLDER_COVERS, type FolderCover } from "@/lib/covers";
 import { TopicPicker } from "./TopicPicker";
 
-export type MenuFolder = { id: string; title: string; cover: FolderCover; units: { id: string; name: string }[] };
+// pages: the unit's pages, each with its own quiz ("Quiz de esta página").
+export type MenuFolder = { id: string; title: string; cover: FolderCover; units: { id: string; name: string; pages?: { id: string; title: string }[] }[] };
 
 // A short label for a unit's circle: "UD2", "Tema 3" → "T3", else its initials.
 const short = (name: string) => {
@@ -29,7 +30,7 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
   const [inside, setInside] = useState<string | null>(pursuitId);
   // Right-click a unit's circle: reset its exams (the AI reads the notes
   // again and you pick the topics) or delete the bubble.
-  const [menu, setMenu] = useState<{ folderId: string; unit: { id: string; name: string }; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ folderId: string; unit: { id: string; name: string; pages?: { id: string; title: string }[] }; x: number; y: number } | null>(null);
   const [picker, setPicker] = useState<{ pursuitId: string; unitId: string } | null>(null);
   useEffect(() => {
     if (!menu) return;
@@ -139,6 +140,17 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
               </svg>
             </button>
           </div>
+          {/* Its pages: a quiz on just one of them (today's topic). */}
+          {menu.unit.pages && menu.unit.pages.length > 0 && (
+            <div className="fixed z-[71] flex max-h-72 w-60 flex-col overflow-y-auto rounded-xl border border-[#33333a] bg-[#232328] p-1 text-sm text-white shadow-[0_8px_22px_rgba(0,0,0,.5)]" style={{ left: menu.x, top: menu.y + 52 }}>
+              <span className="px-2.5 pt-1.5 pb-1 text-[11px] font-bold tracking-wide text-white/45 uppercase">{t("Quiz de una página")}</span>
+              {menu.unit.pages.map((p) => (
+                <Link key={p.id} href={`/pursuits/${menu.folderId}/dump/${p.id}/quiz`} onClick={() => setMenu(null)} className="truncate rounded-lg px-2.5 py-1.5 hover:bg-[#33333b]">
+                  {p.title}
+                </Link>
+              ))}
+            </div>
+          )}
         </>
       )}
       {picker && (

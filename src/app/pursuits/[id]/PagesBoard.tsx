@@ -165,6 +165,11 @@ export function PagesBoard({
             >
               {t("Renombrar")}
             </button>
+            {menu.card.dumpId && (
+              <Link role="menuitem" href={`/pursuits/${pursuitId}/dump/${menu.card.dumpId}/quiz`} onClick={() => setMenu(null)} className="rounded-md px-2.5 py-1.5 text-left hover:bg-chip">
+                {t("Quiz de esta página")}
+              </Link>
+            )}
             <button type="button" role="menuitem" onClick={() => { setMenu(null); void remove(menu.card); }} className="rounded-md px-2.5 py-1.5 text-left text-red-600 hover:bg-chip">
               {t("Eliminar")}
             </button>

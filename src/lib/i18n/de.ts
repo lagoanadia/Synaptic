@@ -1352,4 +1352,5 @@ export const de: Record<string, string> = {
   "Quiz de esta página": "Quiz zu dieser Seite",
   "Escribe un poco más en la página para poder hacer un quiz": "Schreib etwas mehr auf die Seite für ein Quiz",
   "esta página": "diese Seite",
+  "Quiz de una página": "Quiz zu einer Seite",
 };

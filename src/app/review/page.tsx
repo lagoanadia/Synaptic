@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { splitTitle } from "@/lib/text";
 import { after } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -172,11 +173,11 @@ export default async function ReviewPage({
     // Only subjects from School-type (study) notebooks.
     where: { AND: [accessiblePursuits(userId), { loose: false }, { section: { study: true, OR: [{ kind: "study" }, { kind: null }] } }] },
     orderBy: [{ section: { order: "asc" } }, { createdAt: "asc" }],
-    select: { id: true, title: true, cover: true, contentSections: { orderBy: { order: "asc" }, select: { id: true, name: true, offMap: true } } },
+    select: { id: true, title: true, cover: true, contentSections: { orderBy: { order: "asc" }, select: { id: true, name: true, offMap: true, brainDumps: { orderBy: { sectionOrder: "asc" }, take: 30, select: { id: true, content: true } } } } },
   });
   const menu = (
     <ReviewMenu
-      folders={folders.map((f) => ({ id: f.id, title: f.title, cover: folderCover(f.id, f.cover) as FolderCover, units: f.contentSections.filter((u) => !u.offMap).map(({ id, name }) => ({ id, name })) }))}
+      folders={folders.map((f) => ({ id: f.id, title: f.title, cover: folderCover(f.id, f.cover) as FolderCover, units: f.contentSections.filter((u) => !u.offMap).map(({ id, name, brainDumps }) => ({ id, name, pages: brainDumps.map((d) => ({ id: d.id, title: splitTitle(d.content).title ?? (d.content ?? "").trim().split("\n")[0].slice(0, 60) })).filter((p) => p.title) })) }))}
       pursuitId={scope.kind === "pursuit" ? scope.pursuitId : null}
       unitId={scope.kind === "pursuit" ? (scope.unitId ?? null) : null}
     />

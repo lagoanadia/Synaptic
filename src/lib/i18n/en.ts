@@ -1352,4 +1352,5 @@ export const en: Record<string, string> = {
   "Quiz de esta página": "Quiz on this page",
   "Escribe un poco más en la página para poder hacer un quiz": "Write a bit more on the page to get a quiz",
   "esta página": "this page",
+  "Quiz de una página": "Quiz on one page",
 };
