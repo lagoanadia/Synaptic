@@ -46,7 +46,12 @@ function blockToNode(b: NoteBlock): JSONContent {
     case "heading":
       return { type: "heading", attrs: { level: b.level }, content: inlineToNodes(b.inline) };
     case "callout":
-      return { type: "blockquote", attrs: { emoji: b.emoji ?? null, color: b.color ?? null }, content: [para(b.inline)] };
+      return {
+        type: "blockquote",
+        attrs: { emoji: b.emoji ?? null, color: b.color ?? null },
+        // More than one line: its lists, paragraphs and code, as blocks.
+        content: b.body ? (parseNoteBlocks(b.body).map(blockToNode).filter((n) => n.type !== "blockquote") as JSONContent[]) : [para(b.inline)],
+      };
     case "bulletList":
     case "numberedList":
     case "letteredList":
@@ -148,12 +153,15 @@ function nodeToText(n: JSONContent): string {
       const indent = Math.min(8, Number(n.attrs?.indent) || 0);
       return indent && text ? "  ".repeat(indent) + text : text;
     }
-    case "blockquote":
-      return (n.content ?? [])
-        .map((p) => inlineToText(p.content).replace(/\n/g, " "))
-        .filter(Boolean)
-        .map((line) => `${calloutPrefix(n.attrs?.emoji ? String(n.attrs.emoji) : undefined, n.attrs?.color ? String(n.attrs.color) : undefined)}${line}`)
-        .join("\n");
+    case "blockquote": {
+      // Everything inside, not just plain paragraphs (a list or code in a
+      // callout used to be dropped on save). First line carries the look;
+      // the rest go on "!" lines right under it.
+      const lines = (n.content ?? []).flatMap((c) => (c.type === "paragraph" ? inlineToText(c.content).split("\n") : nodeToText(c).split("\n"))).filter((l, k, all) => l.trim() || (k > 0 && k < all.length - 1));
+      if (!lines.length) return "";
+      const prefix = calloutPrefix(n.attrs?.emoji ? String(n.attrs.emoji) : undefined, n.attrs?.color ? String(n.attrs.color) : undefined);
+      return lines.map((line, k) => (k === 0 ? `${prefix}${line}` : `! ${line}`.trimEnd())).join("\n");
+    }
     case "bulletList":
     case "orderedList":
       return listToText(n, 0);

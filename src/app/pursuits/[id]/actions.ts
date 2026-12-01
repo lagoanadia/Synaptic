@@ -19,6 +19,8 @@ import { parseOrganizeResponse } from "@/lib/organize";
 import { parseJsonLoosely } from "@/lib/json";
 import { MAX_VISION_IMAGES } from "@/lib/visionLimits";
 import { CARD_STYLE, MAX_CARDS_PER_NOTE } from "@/lib/curateCards";
+import { writeConceptQuiz } from "@/lib/internalizeAi";
+import type { QuizQuestion } from "@/lib/conceptQuiz";
 import { askJson, chat, languageRule, TEXT_MODEL, VISION_MODEL, createJsonCompletion } from "@/lib/ai";
 import { parseFlashcardsResponse } from "@/lib/flashcards";
 import { computeNextReview, dueDateAfter } from "@/lib/sm2";
@@ -272,7 +274,8 @@ export async function updateBrainDump(
   }
 
   const content = formData.get("content");
-  const text = typeof content === "string" ? content.trim() : "";
+  // A form sends line breaks as \r\n; pages are stored with \n.
+  const text = typeof content === "string" ? content.replace(/\r\n?/g, "\n").trim() : "";
   if (!text) {
     return { error: t("Escribe algo primero") };
   }
@@ -1700,4 +1703,45 @@ export async function reorganizeFromScratch(pursuitId: string, dumpId: string): 
   }
   revalidatePath(`/pursuits/${pursuitId}/dump/${dumpId}`);
   return { error: null };
+}
+
+// "Test" on a page: a mixed exam (choice, true/false, gaps, match) on just this page (e.g. the topic
+// written in class today), written by the AI from the page itself.
+export async function makePageQuiz(pursuitId: string, dumpId: string): Promise<{ error: string | null; questions?: QuizQuestion[] }> {
+  const t = await getT();
+  const { session } = await requireAccess(pursuitId);
+  const dump = await prisma.brainDump.findFirst({ where: { id: dumpId, pursuitId }, select: { content: true, notes: { take: 1, select: { content: true } } } });
+  if (!dump) return { error: t("Página no encontrada") };
+  // The organized version when there is one (cleaner), else the page.
+  const text = (dump.notes[0]?.content || dump.content || "").trim();
+  if (text.length < 80) return { error: t("Escribe un poco más en la página para poder hacer un quiz") };
+  const { title, body } = splitTitle(text);
+  const budget = await aiBudget(session.user.id, session.user.email);
+  const limited = await budget.check();
+  if (limited) return { error: limited };
+  const questions = await writeConceptQuiz({ title: title ?? t("esta página"), explanation: body.slice(0, 2500), excerpt: null }, [], body, "Español", 8);
+  if (questions.length < 3) return { error: t("No he podido escribir el examen — inténtalo de nuevo") };
+  await budget.charge();
+  return { error: null, questions };
+}
+
+// "+ Página" → "Importar PDF": the PDF's text becomes a page, the AI turns
+// it into notes straight away (and, as with any organized page, its key
+// concepts go to the map).
+export async function importPdfPage(pursuitId: string, sectionId: string | null, name: string, text: string): Promise<{ error: string | null; dumpId?: string }> {
+  const t = await getT();
+  const { session } = await requireAccess(pursuitId);
+  // Without the reader's page marks ("[p3]").
+  const body = text.replace(/\[p\d+\]\s*/g, "").trim().slice(0, 40000);
+  if (body.length < 40) return { error: t("No he podido leer texto en ese PDF") };
+  const section = sectionId ? await prisma.pursuitContentSection.findFirst({ where: { id: sectionId, pursuitId }, select: { id: true } }) : null;
+  const title = name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 120) || "PDF";
+  const content = `# ${title}\n\n${body}`;
+  const dump = await prisma.brainDump.create({
+    data: { pursuitId, authorId: session.user.id, content, lineAuthorIds: content.split("\n").map(() => session.user.id), sectionId: section?.id ?? null },
+    select: { id: true },
+  });
+  const r = await organizeDumps(pursuitId, [dump.id]);
+  // Even if the AI couldn't organize it now, the page with the text is there.
+  return { error: r.error, dumpId: dump.id };
 }

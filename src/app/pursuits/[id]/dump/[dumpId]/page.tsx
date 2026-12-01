@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isSlideFile } from "@/lib/slides";
+import { folderColor } from "@/lib/covers";
 import { PageView } from "../../PageView";
 import { pageTerms } from "@/lib/blockData";
 import { fillMissingTerms } from "@/lib/autoMap";
@@ -22,6 +23,7 @@ export default async function DumpPage({ params }: { params: Promise<{ id: strin
         select: {
           id: true,
           title: true,
+          cover: true,
           classroomCourseId: true,
           classroomEnabled: true,
           section: { select: { id: true, name: true } },
@@ -47,6 +49,7 @@ export default async function DumpPage({ params }: { params: Promise<{ id: strin
       key={dump.id}
       terms={terms}
       pursuit={{ id: p.id, title: p.title }}
+      exportInfo={{ subject: p.title, unit: dump.section?.name ?? null, author: session.user.name ?? null, tint: folderColor(p.id, p.cover) }}
       crumbs={[
         ...(p.section ? [{ label: p.section.name, href: `/pursuits/s/${p.section.id}` }] : []),
         { label: p.title, href: `/pursuits/${p.id}` },

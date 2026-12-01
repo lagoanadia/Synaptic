@@ -70,7 +70,9 @@ export type ListBlock =
 export type NoteBlock =
   | { type: "heading"; level: 1 | 2 | 3; inline: InlineNode[] }
   // emoji/color: the callout's look (💡 yellow when not set).
-  | { type: "callout"; inline: InlineNode[]; emoji?: string; color?: CalloutColor }
+  // body: everything inside it as note text, when it's more than one line
+  // (a list, several paragraphs, code); the editor rebuilds those blocks.
+  | { type: "callout"; inline: InlineNode[]; emoji?: string; color?: CalloutColor; body?: string }
   | ListBlock
   // indent: Tab levels (stored as two leading spaces each).
   | { type: "paragraph"; inline: InlineNode[]; indent?: number }
@@ -227,8 +229,24 @@ function parseTextBlocks(text: string): NoteBlock[] {
     const callout = CALLOUT.exec(trimmed);
     if (callout) {
       const look = calloutLook(trimmed);
-      blocks.push({ type: "callout", inline: parseInline(look.text), ...(look.emoji ? { emoji: look.emoji } : {}), ...(look.color ? { color: look.color } : {}) });
+      // Lines right after it that also start with "!" are more of the same
+      // callout (its list, its next paragraph…), written by the editor.
+      const body = [look.text];
       i++;
+      while (i < lines.length && CALLOUT.test(lines[i].trim())) {
+        let rest = lines[i].trim().replace(/^!(yellow|blue|green|red|gray)?(?: |$)/, "");
+        if (look.emoji && rest.startsWith(look.emoji)) rest = rest.slice(look.emoji.length).replace(/^ /, "");
+        body.push(rest);
+        i++;
+      }
+      const text = body.join("\n");
+      blocks.push({
+        type: "callout",
+        inline: parseInline(text),
+        ...(look.emoji ? { emoji: look.emoji } : {}),
+        ...(look.color ? { color: look.color } : {}),
+        ...(body.length > 1 || LIST_LINE.test(look.text) ? { body: text } : {}),
+      });
       continue;
     }
 

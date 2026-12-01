@@ -1,5 +1,6 @@
 "use client";
 
+import { recordRound } from "./misses";
 import { STARS_EVENT, Wardrobe } from "./Wardrobe";
 import { earnStars } from "./wardrobe";
 import { useT } from "@/app/LangProvider";
@@ -19,7 +20,7 @@ const useMounted = () => useSyncExternalStore(noop, () => true, () => false);
 
 // The game's own palette: four vibrant tiles on a dark board.
 const VIB = ["#ff6b57", "#8b5cf6", "#14b8a6", "#f5b82e"];
-const SECONDS = 20;
+const SECONDS = 40;
 
 // testId: taking a saved test again (its score is recorded). saveAs: what a
 // new test would be saved as (name and folder/unit) from the summary.
@@ -30,6 +31,8 @@ export function ReviewGames({
   practiceHref = null,
   testId = null,
   saveAs = null,
+  timed = true,
+  crumb = null,
 }: {
   backHref: string;
   items: LearnItem[];
@@ -37,9 +40,11 @@ export function ReviewGames({
   practiceHref?: string | null;
   testId?: string | null;
   saveAs?: { title: string; pursuitId: string | null; unitId: string | null } | null;
+  timed?: boolean;
+  crumb?: string | null;
 }) {
   const mounted = useMounted();
-  const shell = { backHref, menu, practiceHref, testId, saveAs };
+  const shell = { backHref, menu, practiceHref, testId, saveAs, timed, crumb };
   // "Repetir los fallos" starts a new round with just those.
   const [round, setRound] = useState({ n: 0, items });
   if (!mounted) return <Stage {...shell} total={0} done={0} />;
@@ -53,12 +58,16 @@ export type Shell = {
   practiceHref?: string | null;
   testId?: string | null;
   saveAs?: { title: string; pursuitId: string | null; unitId: string | null } | null;
+  // false: no clock ("Sin prisa"). crumb: what you're playing, "AD › UD3 › API REST".
+  timed?: boolean;
+  crumb?: string | null;
 };
 
 // The dark board the game plays on: ✕, progress, streak.
 export function Stage({
   backHref,
   menu,
+  crumb,
   total,
   done,
   streak,
@@ -76,9 +85,15 @@ export function Stage({
         <Link href={backHref} aria-label={t("Cerrar")} title={t("Cerrar")} className="rounded-md p-1 text-white/50 hover:text-white">
           <XIcon size={20} className="block" />
         </Link>
-        <Link href="/review/tests" className="rounded-md px-2 py-1 text-xs font-semibold text-white/50 hover:bg-white/10 hover:text-white">
-          {t("Mis tests")}
-        </Link>
+        {crumb ? (
+          <span className="max-w-[40%] truncate rounded-full bg-white/12 px-3 py-1.5 text-[13px] font-bold text-white/90" title={crumb}>
+            {crumb}
+          </span>
+        ) : (
+          <Link href="/review/tests" className="rounded-md px-2 py-1 text-xs font-semibold text-white/50 hover:bg-white/10 hover:text-white">
+            {t("Mis tests")}
+          </Link>
+        )}
         <div className="mx-auto flex max-w-[520px] flex-1 gap-1.5" aria-hidden>
           {[...Array(Math.max(total, 1))].map((_, i) => (
             <i key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i < done ? "bg-white" : "bg-white/12"}`} />
@@ -201,6 +216,8 @@ function report(items: LearnItem[], misses: Record<string, number>) {
   earnStars(items.filter((i) => !misses[i.id]).length, items.length)
     .then((stars) => stars !== null && window.dispatchEvent(new CustomEvent(STARS_EVENT, { detail: stars })))
     .catch(() => {});
+  // Wrong ones go to "Mis fallos"; right ones that were there move on.
+  recordRound(items.map((item) => ({ item, missed: (misses[item.id] ?? 0) > 0 }))).catch(() => {});
   for (const item of items) {
     const m = misses[item.id] ?? 0;
     if (item.kind === "card") reviewFlashcard(item.pursuitId, item.id, qualityFor(m)).catch(() => {});
@@ -311,7 +328,7 @@ function Game({ items, shell, onAgain }: { items: LearnItem[]; shell: Shell; onA
 
   return (
     <Stage {...shell} total={items.length} done={cleared.size} streak={streak}>
-      <QuestionCard key={`${item.id}-${pos}`} item={item} timer onTimeout={result ? undefined : () => pick(null)} />
+      <QuestionCard key={`${item.id}-${pos}`} item={item} timer={shell.timed !== false} onTimeout={result ? undefined : () => pick(null)} />
       {step?.tf ? (
         <div className="grid w-full max-w-[900px] grid-cols-2 gap-2.5 sm:gap-4">
           {options.map((opt, i) => (

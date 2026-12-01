@@ -1,4 +1,5 @@
 import "server-only";
+import { topicLinks } from "@/lib/topicLinks";
 import { prisma } from "@/lib/prisma";
 import { folderColor, folderCover, sheetsFor, type FolderCover } from "@/lib/covers";
 import { dotState, type MapCluster } from "@/lib/knowledgeMap";
@@ -61,8 +62,8 @@ export async function folderMap(pursuitId: string, color: string): Promise<MapCl
   return clustersOf(pursuitId, color, maps);
 }
 
-const mapSelect = { id: true, title: true, unit: { select: { id: true, name: true, order: true, completedAt: true } }, concepts: { select: conceptSelect } } as const;
-type MapRow = { id: string; title: string; unit: { id: string; name: string; order: number; completedAt?: Date | null } | null; concepts: Omit<MapCluster["nodes"][number], "href">[] };
+const mapSelect = { id: true, title: true, sourceText: true, unit: { select: { id: true, name: true, order: true, completedAt: true } }, concepts: { select: { ...conceptSelect, term: true, linksOut: { select: { toId: true } } } } } as const;
+type MapRow = { id: string; title: string; sourceText: string; unit: { id: string; name: string; order: number; completedAt?: Date | null } | null; concepts: (Omit<MapCluster["nodes"][number], "href" | "links"> & { term: string | null; linksOut: { toId: string }[] })[] };
 
 function clustersOf(pursuitId: string, color: string, maps: MapRow[]): MapCluster[] {
   const clusters = new Map<string, MapCluster & { order: number }>();
@@ -70,7 +71,14 @@ function clustersOf(pursuitId: string, color: string, maps: MapRow[]): MapCluste
     const key = m.unit?.id ?? `map-${m.id}`;
     const name = shortMapTitle(m.unit?.name ?? m.title, 28);
     const c = clusters.get(key) ?? { id: key, label: name, color, nodes: [], order: m.unit?.order ?? 999 };
-    c.nodes.push(...m.concepts.map((n) => ({ ...n, href: `/pursuits/${pursuitId}/learn/${m.id}?c=${n.id}` })));
+    // Links: the saved ones, plus concepts from the same topic of the notes.
+    const extra = new Map<string, string[]>();
+    const add = (a: string, b: string) => extra.set(a, [...(extra.get(a) ?? []), b]);
+    for (const n of m.concepts) for (const l of n.linksOut) add(n.id, l.toId);
+    for (const [a, b] of topicLinks(m.sourceText ?? "", m.concepts)) add(a, b);
+    c.nodes.push(
+      ...m.concepts.map((n) => ({ id: n.id, title: n.title, status: n.status, statusAt: n.statusAt, depth: n.depth, parentId: n.parentId, links: extra.get(n.id) ?? [], href: `/pursuits/${pursuitId}/learn/${m.id}?c=${n.id}` })),
+    );
     clusters.set(key, c);
   }
   return [...clusters.values()].sort((a, b) => a.order - b.order).filter((c) => c.nodes.length > 0);

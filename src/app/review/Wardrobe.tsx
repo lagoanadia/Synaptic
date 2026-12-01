@@ -12,7 +12,9 @@ export const STARS_EVENT = "synaptic:stars";
 
 // Top right of Repasar: your avatar and ✦. Tap it for the costume shop:
 // each test gives up to 5 ✦; costumes are bought with them and worn at once.
-export function Wardrobe({ light = false }: { light?: boolean } = {}) {
+// pop: on the Quiz's coloured screens — always a white pill with dark
+// text, in dark mode too.
+export function Wardrobe({ light = false, pop = false }: { light?: boolean; pop?: boolean } = {}) {
   const t = useT();
   const [w, setW] = useState<W | null>(null);
   const [open, setOpen] = useState(false);
@@ -51,7 +53,7 @@ export function Wardrobe({ light = false }: { light?: boolean } = {}) {
         onClick={() => setOpen((o) => !o)}
         title={t("Tus trajes")}
         aria-label={t("Tus trajes")}
-        className={`flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-sm font-extrabold transition ${light ? "bg-white text-ink shadow-[0_0_0_1px_rgba(15,15,15,.07),0_2px_6px_rgba(15,15,15,.06)] hover:bg-hover dark:bg-[#262626]" : "bg-white/10 text-white hover:bg-white/15"} ${bump ? "scale-110" : ""}`}
+        className={`flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-sm font-extrabold transition ${pop ? "bg-[#fff] text-[#1c1c1f] shadow-[0_4px_0_rgba(0,0,0,.18)] hover:brightness-95" : light ? "bg-white text-ink shadow-[0_0_0_1px_rgba(15,15,15,.07),0_2px_6px_rgba(15,15,15,.06)] hover:bg-hover dark:bg-[#262626]" : "bg-white/10 text-white hover:bg-white/15"} ${bump ? "scale-110" : ""}`}
       >
         <AvatarFace avatar={avatar} size={26} uid="wardrobe-chip" />
         <span className="text-[#f5b82e]">✦</span>

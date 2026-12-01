@@ -84,3 +84,23 @@ describe("indented paragraphs", () => {
     expect(docToText(textToDoc(text))).toBe(text);
   });
 });
+
+describe("callouts keep what's inside them", () => {
+  it("lists, several lines and code survive a save", async () => {
+    const { docToText, textToDoc } = await import("./richText");
+    const t = (s: string) => ({ type: "text", text: s });
+    const doc = { type: "doc", content: [
+      { type: "blockquote", attrs: { emoji: "💡", color: null }, content: [{ type: "paragraph", content: [t("Ojo:")] }, { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [t("uno")] }] }] }] },
+      { type: "blockquote", attrs: { emoji: null, color: null }, content: [{ type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [t("solo lista")] }] }] }] },
+      { type: "blockquote", attrs: { emoji: "📌", color: "blue" }, content: [{ type: "paragraph", content: [t("Mira:")] }, { type: "codeBlock", attrs: { language: "java" }, content: [t("int x;")] }] },
+    ] };
+    const text = docToText(doc as never);
+    const back = textToDoc(text);
+    expect(back.content?.map((n) => [n.type, n.content?.map((c) => c.type)])).toEqual([
+      ["blockquote", ["paragraph", "bulletList"]],
+      ["blockquote", ["bulletList"]],
+      ["blockquote", ["paragraph", "codeBlock"]],
+    ]);
+    expect(docToText(back)).toBe(text);
+  });
+});

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "@/app/LangProvider";
 import { XIcon } from "@/app/icons";
-import { COLORS, DEFAULT_STYLE, FONTS, printSheet, sheetCss, sheetHtml, type FontKey, type SheetStyle } from "@/lib/exportSheet";
+import { COLORS, COVER_STYLES, DEFAULT_STYLE, FONTS, coverHtml, printSheet, sheetCss, sheetHtml, type Cover, type CoverStyle, type FontKey, type SheetStyle } from "@/lib/exportSheet";
 
 const KEY = "synaptic.exportStyle";
 const FONT_NAME: Record<FontKey, string> = { inter: "Inter", lora: "Lora", mono: "Mono" };
@@ -22,9 +22,34 @@ function loadStyle(): SheetStyle {
 
 // "Descargar PDF": an A4 preview of the page in Synaptic's look, with letter,
 // colour, rounding and table stripes to choose. Export prints it as a PDF.
-export function ExportPdfDialog({ title, content, onClose }: { title: string; content: string; onClose: () => void }) {
+// info: what the cover fills itself with (subject, unit, your name, the
+// folder's colour); all editable.
+const COVER_KEY = "synaptic.exportCover";
+type CoverPrefs = { on: boolean; style: CoverStyle; name: string; course: string; center: string; index: boolean };
+const COVER_DEFAULT: CoverPrefs = { on: false, style: "minimal", name: "", course: "", center: "", index: true };
+
+export function ExportPdfDialog({ title, content, onClose, info }: { title: string; content: string; onClose: () => void; info?: { subject: string; unit: string | null; author: string | null; tint: string } }) {
   const t = useT();
   const [st, setSt] = useState<SheetStyle>(DEFAULT_STYLE);
+  const [cp, setCp] = useState<CoverPrefs>(() => {
+    try {
+      return { ...COVER_DEFAULT, name: info?.author ?? "", ...JSON.parse(localStorage.getItem(COVER_KEY) ?? "{}") };
+    } catch {
+      return { ...COVER_DEFAULT, name: info?.author ?? "" };
+    }
+  });
+  const [coverTitle, setCoverTitle] = useState(title || "");
+  const [subtitle, setSubtitle] = useState([info?.subject, info?.unit].filter(Boolean).join(" · "));
+  const setC = (p: Partial<CoverPrefs>) =>
+    setCp((c) => {
+      const n = { ...c, ...p };
+      try {
+        localStorage.setItem(COVER_KEY, JSON.stringify(n));
+      } catch {}
+      return n;
+    });
+  const cover: Cover = { style: cp.style, title: coverTitle, subtitle, name: cp.name, course: cp.course || new Date().toLocaleDateString(), center: cp.center, index: cp.index, tint: info?.tint ?? st.color };
+  const coverPage = cp.on ? `<div class="x-sheet">${coverHtml(cover, content)}</div>` : "";
   const [busy, setBusy] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.6);
@@ -72,7 +97,7 @@ export function ExportPdfDialog({ title, content, onClose }: { title: string; co
             onClick={async () => {
               setBusy(true);
               try {
-                await printSheet(html, st, title || t("Página"));
+                await printSheet(coverPage + html, st, title || t("Página"));
               } finally {
                 setBusy(false);
               }
@@ -88,11 +113,16 @@ export function ExportPdfDialog({ title, content, onClose }: { title: string; co
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div ref={wrap} className="min-h-0 flex-1 overflow-auto bg-[#eceae5] p-4">
             <style>{sheetCss(st)}</style>
+            {cp.on && (
+              <div style={{ width: A4.w * scale, height: 1123 * scale, margin: "0 auto 16px", overflow: "hidden" }}>
+                <div className="shadow-lg" style={{ width: A4.w, height: 1123, padding: A4.pad, transform: `scale(${scale})`, transformOrigin: "top left", background: "#fff", colorScheme: "light" }} dangerouslySetInnerHTML={{ __html: coverPage }} />
+              </div>
+            )}
             <div style={{ width: A4.w * scale, margin: "0 auto" }}>
               <div className="shadow-lg" style={{ width: A4.w, padding: A4.pad, transform: `scale(${scale})`, transformOrigin: "top left", minHeight: 1123, background: "#fff", colorScheme: "light" }} dangerouslySetInnerHTML={{ __html: html }} />
             </div>
           </div>
-          <aside className="flex shrink-0 flex-col gap-5 border-t border-border-subtle p-5 md:w-60 md:border-t-0 md:border-l">
+          <aside className="flex shrink-0 flex-col gap-5 overflow-y-auto border-t border-border-subtle p-5 md:w-72 md:border-t-0 md:border-l">
             <div className="flex flex-col gap-2">
               <span className="text-xs font-semibold tracking-wide text-ink-faint uppercase">{t("Letra")}</span>
               <div className="flex flex-wrap gap-1.5">
@@ -115,11 +145,88 @@ export function ExportPdfDialog({ title, content, onClose }: { title: string; co
                 </label>
               </div>
             </div>
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center justify-between">
+                <span className="text-xs font-semibold tracking-wide text-ink-faint uppercase">{t("Portada")}</span>
+                <button type="button" role="switch" aria-checked={cp.on} aria-label={t("Portada")} onClick={() => setC({ on: !cp.on })} className={`relative h-5 w-9 rounded-full transition-colors ${cp.on ? "bg-[#2383e2]" : "bg-chip"}`}>
+                  <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${cp.on ? "left-[18px]" : "left-0.5"}`} />
+                </button>
+              </label>
+              {cp.on && (
+                <>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {COVER_STYLES.map((k) => (
+                      <button key={k} type="button" onClick={() => setC({ style: k })} aria-pressed={cp.style === k} className={`relative h-[74px] overflow-hidden rounded-md border-2 bg-[#fff] text-left ${cp.style === k ? "border-[#2383e2]" : "border-transparent"}`}>
+                        <Thumb k={k} color={st.color} tint={info?.tint ?? st.color} />
+                        <span className="absolute right-0 bottom-0.5 left-0 text-center text-[9.5px] font-medium text-[#888]">{t(COVER_NAME[k])}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <Field label={t("Título")} value={coverTitle} onChange={setCoverTitle} />
+                  <Field label={t("Asignatura y unidad")} value={subtitle} onChange={setSubtitle} />
+                  <Field label={t("Tu nombre")} value={cp.name} onChange={(v) => setC({ name: v })} />
+                  <Field label={t("Curso · fecha")} value={cp.course} onChange={(v) => setC({ course: v })} placeholder={new Date().toLocaleDateString()} />
+                  {cp.style === "formal" && (
+                    <>
+                      <Field label={t("Centro")} value={cp.center} onChange={(v) => setC({ center: v })} />
+                      <label className="flex items-center gap-2 text-[13px]">
+                        <input type="checkbox" checked={cp.index} onChange={(e) => setC({ index: e.target.checked })} /> {t("Índice con los títulos")}
+                      </label>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
             <p className="mt-auto text-xs text-ink-faint">{t("Se abre el diálogo de imprimir: elige «Guardar como PDF».")}</p>
           </aside>
         </div>
       </div>
     </div>,
     document.body,
+  );
+}
+
+const COVER_NAME: Record<CoverStyle, string> = { minimal: "Minimal", band: "Banda", notebook: "Tapa de la carpeta", formal: "Formal con índice" };
+
+function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <label className="flex flex-col rounded-md bg-chip px-2.5 py-1.5">
+      <span className="text-[10.5px] text-ink-faint">{label}</span>
+      <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="bg-transparent text-[13px] outline-none" />
+    </label>
+  );
+}
+
+// Tiny drawings of each cover style for the picker.
+function Thumb({ k, color, tint }: { k: CoverStyle; color: string; tint: string }) {
+  if (k === "band")
+    return (
+      <>
+        <span className="absolute inset-x-0 top-0 h-[45%]" style={{ background: color }} />
+        <span className="absolute top-[52%] left-2 h-1.5 w-14 rounded-sm bg-[#333]" />
+      </>
+    );
+  if (k === "notebook")
+    return (
+      <>
+        <span className="absolute inset-0" style={{ background: `radial-gradient(circle at 30% 30%, #ffffff55 0 12%, transparent 13%) 0 0/14px 14px, ${tint}` }} />
+        <span className="absolute inset-y-0 left-0 w-1.5 bg-black/50" />
+        <span className="absolute top-5 right-3 left-4 h-5 rounded-sm bg-white" />
+      </>
+    );
+  if (k === "formal")
+    return (
+      <>
+        <span className="absolute top-2 right-2 left-2 h-0.5" style={{ background: color }} />
+        <span className="absolute top-6 left-1/2 h-1.5 w-12 -translate-x-1/2 rounded-sm bg-[#333]" />
+        <span className="absolute top-10 left-1/2 h-1 w-10 -translate-x-1/2 border-b border-dotted border-[#999]" />
+        <span className="absolute top-12 left-1/2 h-1 w-10 -translate-x-1/2 border-b border-dotted border-[#999]" />
+      </>
+    );
+  return (
+    <>
+      <span className="absolute top-6 left-2 h-1 w-4 rounded-sm" style={{ background: color }} />
+      <span className="absolute top-8 left-2 h-1.5 w-14 rounded-sm bg-[#333]" />
+    </>
   );
 }

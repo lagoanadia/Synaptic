@@ -5,7 +5,7 @@ import { useT } from "@/app/LangProvider";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckIcon, SlidesIcon } from "@/app/icons";
+import { CardsIcon, CheckIcon, SlidesIcon } from "@/app/icons";
 import { RichEditor } from "../../editor/RichEditor";
 import { createBoard, generateMindMap } from "./boards";
 import { splitTitle, withTitle } from "@/lib/text";
@@ -44,6 +44,8 @@ type Props = {
   slides: { decks: { name: string; url: string }[]; classroomCourseId: string | null; classroomUnit: string | null };
   // The handwritten version changed after it was organized.
   stale?: boolean;
+  // For the PDF cover: subject, unit, your name, the folder's colour.
+  exportInfo?: { subject: string; unit: string | null; author: string | null; tint: string };
   terms: TermHint[];
 };
 
@@ -68,7 +70,7 @@ const SaveIcon = () => (
 // A page, editable in place. Top right, icons only: organized ✦ /
 // original ✎, the slides split, save (Ctrl+S; a ✓ shows for a moment),
 // and ⋯ for the rest.
-export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: staleAtLoad = false }: Props) {
+export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: staleAtLoad = false, exportInfo }: Props) {
   const t = useT();
   const router = useRouter();
   const [view, setView] = useState<"organized" | "original">(note ? "organized" : "original");
@@ -529,6 +531,23 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
           </button>
           {menu && (
             <div className="absolute top-full right-0 z-20 mt-1 w-52 rounded-lg bg-white p-1 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]">
+              {dump && (
+                <>
+                  {/* On just this page: the Kahoot-style game, or the mixed test. */}
+                  <Link href={`/review?page=${dump.id}`} onClick={() => setMenu(false)} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-chip">
+                    <CardsIcon size={15} />
+                    {t("Quiz")}
+                  </Link>
+                  <Link href={`/pursuits/${pursuit.id}/dump/${dump.id}/test`} onClick={() => setMenu(false)} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-chip">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M6 3h9l4 4v14H6Z" />
+                      <path d="m9 11 1.5 1.5L13 10M9 16.5l1.5 1.5L13 15.5" />
+                    </svg>
+                    {t("Test")}
+                  </Link>
+                  <div className="mx-1.5 my-1 h-px bg-border-subtle" />
+                </>
+              )}
               {note && (
                 <button
                   type="button"
@@ -584,7 +603,7 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
           }}
         />
       )}
-      {exporting && <ExportPdfDialog title={titles[view].trim()} content={drafts[view]} onClose={() => setExporting(false)} />}
+      {exporting && <ExportPdfDialog title={titles[view].trim()} content={drafts[view]} info={exportInfo} onClose={() => setExporting(false)} />}
 
       {split ? (
         <SlidePanel

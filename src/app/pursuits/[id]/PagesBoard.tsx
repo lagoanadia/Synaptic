@@ -1,5 +1,6 @@
 "use client";
 
+import { NewPageMenu } from "./NewPageMenu";
 import { Select } from "@/app/ui/Select";
 import { ask } from "@/app/ui/PopupHost";
 import { useT } from "@/app/LangProvider";
@@ -7,7 +8,7 @@ import Link from "next/link";
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
 import { addUnitToMap, createContentSection, deleteBrainDump, deleteContentSection, deleteNote, listClassroomFiles, movePage, renamePage, renameUnit, reorderPages, setUnitClassroom } from "./actions";
 import { useRouter } from "next/navigation";
-import { MapIcon } from "@/app/icons";
+import { CardsIcon, MapIcon } from "@/app/icons";
 import { ImportSlides } from "./ImportSlides";
 import { unitCode } from "@/lib/slides";
 
@@ -168,6 +169,19 @@ export function PagesBoard({
             <button type="button" role="menuitem" onClick={() => { setMenu(null); void remove(menu.card); }} className="rounded-md px-2.5 py-1.5 text-left text-red-600 hover:bg-chip">
               {t("Eliminar")}
             </button>
+            {menu.card.dumpId && (
+              <>
+                <div className="mx-1.5 my-1 h-px bg-border-subtle" />
+                <Link role="menuitem" href={`/review?page=${menu.card.dumpId}`} onClick={() => setMenu(null)} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-chip">
+                  <CardsIcon size={15} />
+                  {t("Quiz")}
+                </Link>
+                <Link role="menuitem" href={`/pursuits/${pursuitId}/dump/${menu.card.dumpId}/test`} onClick={() => setMenu(null)} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-chip">
+                  <TestIcon />
+                  {t("Test")}
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -353,12 +367,7 @@ export function PagesBoard({
                 </Link>
               ))}
 
-              <Link
-                href={`/pursuits/${pursuitId}/dump/new${col.id ? `?section=${col.id}` : ""}`}
-                className="rounded-md px-1.5 py-1 text-sm text-ink-faint hover:bg-white/70 hover:text-ink"
-              >
-                {t("+ Página")}
-              </Link>
+              <NewPageMenu pursuitId={pursuitId} sectionId={col.id ?? null} className="w-full rounded-md px-1.5 py-1 text-left text-sm text-ink-faint hover:bg-white/70 hover:text-ink" />
             </section>
           );
         })}
@@ -559,3 +568,11 @@ export function NewUnitButton({ pursuitId, label }: { pursuitId: string; label: 
     </form>
   );
 }
+
+// A sheet with ticks: the Test (every concept of the page, on the map).
+const TestIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M6 3h9l4 4v14H6Z" />
+    <path d="m9 11 1.5 1.5L13 10M9 16.5l1.5 1.5L13 15.5" />
+  </svg>
+);

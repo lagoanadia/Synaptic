@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { writeConceptQuiz } from "@/lib/internalizeAi";
+import { splitTitle } from "@/lib/text";
 import { after } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +12,9 @@ import { curateNotes } from "@/lib/curateCards";
 import { aiBudget } from "@/lib/access";
 import { ReviewGames } from "./ReviewGames";
 import { ReviewMenu } from "./ReviewMenu";
+import { QuizHome } from "./QuizHome";
+import { quizFolders } from "./quizData";
+import { unitShort } from "@/lib/quizColors";
 import { accessiblePursuits } from "@/lib/reviewData";
 import { folderCover, type FolderCover } from "@/lib/covers";
 import { getLang, getT } from "@/lib/i18n/server";
@@ -25,12 +30,23 @@ const DAILY_CAP = 8;
 export default async function ReviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ section?: string; pursuit?: string; unit?: string; practice?: string; test?: string; concepts?: string; back?: string }>;
+  searchParams: Promise<{ section?: string; pursuit?: string; unit?: string; practice?: string; test?: string; concepts?: string; back?: string; page?: string; fallos?: string; topic?: string; timer?: string; all?: string }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/");
   const userId = session.user.id;
   const params = await searchParams;
+
+  // Nothing asked for: the Quiz home (subjects as decks).
+  if (!Object.values(params).some(Boolean)) return <QuizHome userId={userId} />;
+
+  // From the Quiz screens: where to go back to, the clock or not, and
+  // what you're playing (shown at the top of the game).
+  const back = params.back?.startsWith("/review") ? params.back : null;
+  const timed = params.timer !== "0";
+  const folderList = await quizFolders(userId);
+  const subjectTitle = (id: string | null | undefined) => folderList.find((f) => f.id === id)?.title ?? null;
+  const crumbOf = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" › ") || null;
 
   // A saved test, taken again with the same questions.
   if (params.test) {
@@ -41,9 +57,43 @@ export default async function ReviewPage({
 
   // Concepts picked on a unit's map ("Elegir conceptos"): a quiz on just
   // those — each one's definition, pick its name.
+  // "Examen de fallos": the questions of one subject you still have wrong.
+  if (params.fallos) {
+    // ?topic=: only the ones about that topic (Zona de práctica).
+    const all = await prisma.quizMiss.findMany({ where: { userId, pursuitId: params.fallos, streak: { lt: 2 } }, orderBy: { updatedAt: "asc" }, take: params.topic ? 200 : 20, select: { item: true } });
+    const rows = params.topic ? all.filter((r) => (r.item as unknown as LearnItem).context === params.topic).slice(0, 20) : all;
+    const ok = await prisma.pursuit.count({ where: { AND: [accessiblePursuits(userId), { id: params.fallos }] } });
+    if (!ok) redirect("/review/fallos");
+    const items = shuffle(rows.map((r) => r.item as unknown as LearnItem));
+    const tz = await getT();
+    return <ReviewGames key={`fallos-${params.fallos}-${items.length}`} backHref={back ?? "/review/fallos"} items={items} timed={timed} crumb={crumbOf(subjectTitle(params.fallos), tz("Zona de práctica"), params.topic)} />;
+  }
+
+  // A page's own quiz, Kahoot-style: questions written from just that page
+  // (the topic of today's class), 4 options each.
+  if (params.page) {
+    const dump = await prisma.brainDump.findFirst({
+      where: { id: params.page, pursuit: accessiblePursuits(userId) },
+      select: { id: true, content: true, section: { select: { name: true } }, pursuit: { select: { id: true, title: true } }, notes: { take: 1, select: { content: true } } },
+    });
+    if (!dump) redirect("/review/map");
+    const text = (dump.notes[0]?.content || dump.content || "").trim();
+    const { title, body } = splitTitle(text);
+    const budget = await aiBudget(userId, session.user.email);
+    const qs = text.length < 80 || (await budget.check()) ? [] : await writeConceptQuiz({ title: title ?? "", explanation: body.slice(0, 2500), excerpt: null }, [], body, "Español", 10, true);
+    if (qs.length) await budget.charge();
+    const tq = await getT();
+    const items: LearnItem[] = qs.flatMap((q, k): LearnItem[] => {
+      const base = { id: `${dump.id}-${k}`, kind: "concept" as const, pursuitId: dump.pursuit.id, pursuitTitle: dump.pursuit.title, context: title ?? null };
+      if (q.kind === "choice") return [{ ...base, prompt: q.prompt, answer: q.options[q.answer], distractors: q.options.filter((_, i) => i !== q.answer) }];
+      if (q.kind === "truefalse") return [{ ...base, prompt: q.prompt, answer: q.answer ? tq("Verdadero") : tq("Falso"), distractors: [q.answer ? tq("Falso") : tq("Verdadero")] }];
+      return [];
+    });
+    return <ReviewGames key={`page-${dump.id}`} backHref={back ?? `/pursuits/${dump.pursuit.id}/dump/${dump.id}`} items={items} timed={timed} crumb={crumbOf(dump.pursuit.title, dump.section ? unitShort(dump.section.name).code : null, title)} />;
+  }
+
   if (params.concepts) {
     const ids = params.concepts.split(",").filter(Boolean).slice(0, 40);
-    const back = params.back?.startsWith("/review/map/") ? params.back : "/review/map";
     const picked = await prisma.concept.findMany({
       where: { id: { in: ids }, map: { pursuit: accessiblePursuits(userId) } },
       select: { id: true, title: true, summary: true, map: { select: { pursuit: { select: { id: true, title: true } } } } },
@@ -61,7 +111,7 @@ export default async function ReviewPage({
       answer: c.title,
       distractors: shuffle(others.filter((o) => o.map.pursuitId === c.map.pursuit.id && o.title !== c.title).map((o) => o.title)).slice(0, 3),
     }));
-    return <ReviewGames key={`picked-${ids.join("")}`} backHref={back} items={items} />;
+    return <ReviewGames key={`picked-${ids.join("")}`} backHref={back ?? "/review/map"} items={items} timed={timed} crumb={crumbOf(picked[0]?.map.pursuit.title)} />;
   }
 
   const scope: ReviewScope = params.pursuit
@@ -70,8 +120,10 @@ export default async function ReviewPage({
       ? { kind: "section", sectionId: params.section }
       : { kind: "all" };
 
-  let backHref = "/pursuits";
-  if (scope.kind === "pursuit") backHref = `/pursuits/${scope.pursuitId}`;
+  let backHref = back ?? "/pursuits";
+  if (back) {
+    // From the Quiz screens: back there.
+  } else if (scope.kind === "pursuit") backHref = `/pursuits/${scope.pursuitId}`;
   else if (scope.kind === "section" && scope.sectionId !== UNSORTED && scope.sectionId !== SHARED) backHref = `/pursuits/s/${scope.sectionId}`;
 
   // Notes whose cards haven't been trimmed to the few clear ones: a few now
@@ -172,11 +224,11 @@ export default async function ReviewPage({
     // Only subjects from School-type (study) notebooks.
     where: { AND: [accessiblePursuits(userId), { loose: false }, { section: { study: true, OR: [{ kind: "study" }, { kind: null }] } }] },
     orderBy: [{ section: { order: "asc" } }, { createdAt: "asc" }],
-    select: { id: true, title: true, cover: true, contentSections: { orderBy: { order: "asc" }, select: { id: true, name: true, offMap: true } } },
+    select: { id: true, title: true, cover: true, contentSections: { orderBy: { order: "asc" }, select: { id: true, name: true, offMap: true, brainDumps: { orderBy: { sectionOrder: "asc" }, take: 30, select: { id: true, content: true } } } } },
   });
   const menu = (
     <ReviewMenu
-      folders={folders.map((f) => ({ id: f.id, title: f.title, cover: folderCover(f.id, f.cover) as FolderCover, units: f.contentSections.filter((u) => !u.offMap).map(({ id, name }) => ({ id, name })) }))}
+      folders={folders.map((f) => ({ id: f.id, title: f.title, cover: folderCover(f.id, f.cover) as FolderCover, units: f.contentSections.filter((u) => !u.offMap).map(({ id, name, brainDumps }) => ({ id, name, pages: brainDumps.map((d) => ({ id: d.id, title: splitTitle(d.content).title ?? (d.content ?? "").trim().split("\n")[0].slice(0, 60) })).filter((p) => p.title) })) }))}
       pursuitId={scope.kind === "pursuit" ? scope.pursuitId : null}
       unitId={scope.kind === "pursuit" ? (scope.unitId ?? null) : null}
     />
@@ -190,5 +242,6 @@ export default async function ReviewPage({
   const t = await getT();
   const when = new Date().toLocaleDateString(LOCALE[await getLang()], { day: "numeric", month: "short" });
   const saveAs = { title: [folder?.title ?? t("Todo"), unit?.name, when].filter(Boolean).join(" · "), pursuitId: folder?.id ?? null, unitId: unit?.id ?? null };
-  return <ReviewGames key={`${params.pursuit ?? ""}-${params.unit ?? ""}-${practice ? "p" : ""}`} backHref={backHref} items={items} menu={menu} practiceHref={practiceHref} saveAs={saveAs} />;
+  const crumb = scope.kind === "pursuit" ? crumbOf(folder?.title, unit ? unitShort(unit.name).code : null) : scope.kind === "all" ? t("Mezcla") : null;
+  return <ReviewGames key={`${params.pursuit ?? ""}-${params.unit ?? ""}-${practice ? "p" : ""}`} backHref={backHref} items={items} menu={menu} practiceHref={practiceHref} saveAs={saveAs} timed={timed} crumb={crumb} />;
 }
