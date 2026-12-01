@@ -12,6 +12,7 @@ import { Extension, wrappingInputRule } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PmNode } from "@tiptap/pm/model";
+import { TableMap } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
 import { CodeHighlight } from "./codeHighlight";
 import { OrderedList } from "@tiptap/extension-list";
@@ -487,8 +488,8 @@ export function RichEditor({
             <span className="mx-0.5 h-4 w-px bg-border-subtle" />
             <Btn onClick={() => editor.chain().focus().addRowAfter().run()} title={t("Añadir fila")}>{tIcon("M4 5h16v8H4z|M4 9h16|M12 16v5|M9.5 18.5h5")}</Btn>
             <Btn onClick={() => editor.chain().focus().addColumnAfter().run()} title={t("Añadir columna")}>{tIcon("M4 4h9v16H4z|M8.5 4v16|M18.5 9.5v5|M16 12h5")}</Btn>
-            <Btn onClick={() => editor.chain().focus().deleteRow().run()} title={t("Eliminar fila")}>{tIcon("M4 5h16v8H4z|M4 9h16|M9.5 18.5h5")}</Btn>
-            <Btn onClick={() => editor.chain().focus().deleteColumn().run()} title={t("Eliminar columna")}>{tIcon("M4 4h9v16H4z|M8.5 4v16|M16 12h5")}</Btn>
+            <Btn onClick={() => deleteLast(editor, "row")} title={t("Eliminar fila")}>{tIcon("M4 5h16v8H4z|M4 9h16|M9.5 18.5h5")}</Btn>
+            <Btn onClick={() => deleteLast(editor, "column")} title={t("Eliminar columna")}>{tIcon("M4 4h9v16H4z|M8.5 4v16|M16 12h5")}</Btn>
             <span className="mx-0.5 h-4 w-px bg-border-subtle" />
             <Btn onClick={() => editor.chain().focus().deleteTable().run()} title={t("Eliminar tabla")}><TrashIcon size={14} /></Btn>
           </>}</TableBar>}
@@ -688,6 +689,21 @@ function Toolbar({
       {extras && <span className="ml-auto flex items-center">{extras}</span>}
     </div>
   );
+}
+
+// Delete the table's LAST row or column (not the one under the cursor).
+function deleteLast(editor: Editor, kind: "row" | "column") {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const table = $from.node(d);
+    if (table.type.name !== "table") continue;
+    const map = TableMap.get(table);
+    if ((kind === "row" ? map.height : map.width) < 2) return;
+    const cell = map.map[kind === "row" ? (map.height - 1) * map.width : map.width - 1];
+    const chain = editor.chain().focus().setTextSelection($from.start(d) + cell + 2);
+    (kind === "row" ? chain.deleteRow() : chain.deleteColumn()).run();
+    return;
+  }
 }
 
 function Btn({
