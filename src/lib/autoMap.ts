@@ -8,6 +8,8 @@ import { MAX_SOURCE_CHARS, breakDown, explainTerm, newConcepts } from "@/lib/int
 // Below this much new text, a save doesn't touch the map (no AI call for
 // fixing a typo).
 const MIN_NEW_CHARS = 300;
+// A unit's map stops growing by itself past this many concepts.
+const MAX_AUTO_CONCEPTS = 20;
 
 // The unit's material: organized notes, plus pages not organized yet.
 async function unitSource(pursuitId: string, unitId: string | null): Promise<string> {
@@ -73,6 +75,8 @@ export async function refreshUnitMap(userId: string, pursuitId: string, unitId: 
       });
     }
   } else {
+    // A full map only grows by hand (the + on the map).
+    if (existing.concepts.length >= MAX_AUTO_CONCEPTS) return;
     const added = await newConcepts(source, existing.concepts.map((c) => c.title), existing.language || "Español");
     if (!added) return;
     await budget.charge();

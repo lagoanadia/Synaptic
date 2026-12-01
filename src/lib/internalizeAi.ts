@@ -37,6 +37,14 @@ const RULES = (language: string) => `Rules:
 - "excerpt_from" is where the excerpt is (file path from the "=== FILE: ... ===" markers, page, or section), or null.
 - Only describe what the source actually contains.`;
 
+// What deserves to be a concept (the map is for the big ideas, not every
+// word in the notes).
+const CRITERIA = `What counts as a concept (be strict — fewer, bigger concepts):
+- An idea the subject teaches that you could be asked to explain in an exam: a defined term, a method or technique, a principle, a process, a model, a type of something, a tool.
+- When the notes list steps, phases, parts, criteria, attributes or examples under a heading or a lead-in (e.g. "Cómo se hace una prueba con usuarios: 1. Preparar 2. Explicar 3. Observar…", or "Usabilidad: eficacia, eficiencia, satisfacción…"), the concept is the WHOLE thing the heading names ("Prueba con usuarios", "Usabilidad"): its steps / parts go inside its explanation as the "- " lines. NEVER make each step, part or item its own concept.
+- NOT concepts: everyday words (tarea, usuario, pantalla, persona), measurements, values and scales ("escala del 1 al 5", "tiempo empleado", "número de clics"), examples and anecdotes, and anything that is just one item of a list that belongs to a bigger concept.
+- "term" names the concept as the notes write it — usually the heading or the defined word — never a common word.`;
+
 // A term only counts if the notes really contain it (any case).
 function termIn(term: string, source: string): string | null {
   return term.length >= 2 && source.toLowerCase().includes(term.toLowerCase()) ? term : null;
@@ -66,7 +74,9 @@ export async function breakDown(source: string, language: string, hint: string):
     await askJson(
       `Break the SOURCE below into the concepts someone needs to understand it — a map they can explore one concept at a time. ${hint}
 
-Make 4-8 concepts: only the KEY ones, no sub-concepts or details (the student can add more later). Order them as a learning path (foundations first). Each must be small enough to explain in a few sentences. Add links where one concept is needed to understand another ("needs") or they're closely related ("related").
+Make 4-8 concepts: only the KEY ones, no sub-concepts or details (the student can add more later).
+
+${CRITERIA} Order them as a learning path (foundations first). Each must be small enough to explain in a few sentences. Add links where one concept is needed to understand another ("needs") or they're closely related ("related").
 
 ${RULES(language)}
 
@@ -95,7 +105,9 @@ export async function newConcepts(source: string, existing: string[], language: 
   const data = obj(
     await askJson(
       `A concept map already has these concepts: ${existing.map((t) => `"${t}"`).join(", ")}.
-From the SOURCE below (a student's notes), list ONLY the concepts it covers that are NOT already in the map (0-8; none is fine). Same rules as the existing ones.
+From the SOURCE below (a student's notes), list ONLY the key concepts it covers that are NOT already in the map — not even as a step, part or detail of an existing one (0-4, usually 0-2; none is fine and often right).
+
+${CRITERIA}
 
 ${RULES(language)}
 

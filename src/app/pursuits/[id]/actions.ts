@@ -523,10 +523,12 @@ JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
   const parsed = parseOrganizeResponse(text);
   const tagNames = parsed.tags;
   // Diagrams the AI wrote ("<<diagram … >>") become whiteboards in the note.
-  const noteContent = await diagramsToBoards(parsed.content, async (shapes) => {
+  // "1. - Preparar": a stray dash after the number (the AI mixing lists).
+  const listed = parsed.content.replace(/^(\s*\d+\.)\s+[-•]\s+/gm, "$1 ");
+  const noteContent = await diagramsToBoards(listed, async (shapes) => {
     const b = await prisma.whiteboard.create({ data: { pursuitId, data: cleanShapes(shapes) } });
     return `/api/boards/${b.id}`;
-  }).catch(() => parsed.content);
+  }).catch(() => listed);
 
   // Sequential, not Promise.all: two concurrent upserts on the same
   // (pursuitId, name) unique key can race each other in Postgres.
