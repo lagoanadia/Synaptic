@@ -38,6 +38,8 @@ import {
   type ClassroomDeadline,
 } from "@/lib/googleClassroom";
 import { diffLineAuthors, normalizeLineAuthors } from "@/lib/lineAuthors";
+import { diagramsToBoards } from "@/lib/diagram";
+import { cleanShapes } from "@/lib/whiteboard";
 
 const requireAccess = requirePursuitAccess;
 
@@ -425,6 +427,22 @@ stray characters instead of formatting):
   material above, verbatim and on its own line. This is mandatory whenever
   the material contains one — never skip it, never describe the image in
   words instead, and never write its bare url as plain text.
+- Side-by-side columns, when the material puts things next to each other
+  to compare them (two boxes on a slide, "A vs B", before / after, pros /
+  cons, two methods): a line with just ":::columns", then the first
+  column's blocks (a "### " heading and its bullets, say), a line with just
+  ":::|", the next column's blocks, and a line with just ":::" to close.
+  2 or 3 columns. Use it whenever the material is laid out that way —
+  don't turn such a comparison into one long list — but never for a
+  single list.
+- A diagram, when the material describes or shows one that is better drawn
+  than read (a process or cycle of steps, a flow from one thing to another,
+  a hierarchy, what calls / contains / produces what): a line with
+  "<<diagram flow" (left to right) or "<<diagram tree" (top to bottom), then
+  one arrow per line, "Box A -> Box B" (1-5 words per box, the same box
+  written the same way each time), then a line with just ">>". It becomes a
+  drawing in the note. Only for real diagrams, at most 3 in a note, and
+  still explain the idea in text around it.
 Plain paragraphs need no marker. Keep it to one blank line between blocks.
 
 Write the note in the user's language. Keep code, technical terms and quotes as they
@@ -502,7 +520,13 @@ JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
   // Extracted to lib/organize.ts as a pure function — see its tests for
   // the broken-response cases this handles (invalid JSON, missing
   // fields, prose wrapped around the JSON).
-  const { content: noteContent, tags: tagNames } = parseOrganizeResponse(text);
+  const parsed = parseOrganizeResponse(text);
+  const tagNames = parsed.tags;
+  // Diagrams the AI wrote ("<<diagram … >>") become whiteboards in the note.
+  const noteContent = await diagramsToBoards(parsed.content, async (shapes) => {
+    const b = await prisma.whiteboard.create({ data: { pursuitId, data: cleanShapes(shapes) } });
+    return `/api/boards/${b.id}`;
+  }).catch(() => parsed.content);
 
   // Sequential, not Promise.all: two concurrent upserts on the same
   // (pursuitId, name) unique key can race each other in Postgres.
