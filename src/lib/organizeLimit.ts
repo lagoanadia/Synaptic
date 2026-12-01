@@ -17,11 +17,16 @@ function hasUnlimitedOrganize(email: string | null | undefined): boolean {
   return !!email && UNLIMITED_EMAILS.has(email.toLowerCase());
 }
 
+// No limits for now: every signed-in user gets unlimited AI uses and
+// flashcards. To bring the free plan's caps back, set LIMITS_ON = true.
+const LIMITS_ON = false;
+
 // Paid plans and allowlisted emails have no daily AI limit.
 export async function hasUnlimitedAccess(
   userId: string,
   email: string | null | undefined,
 ): Promise<boolean> {
+  if (!LIMITS_ON) return true;
   if (hasUnlimitedOrganize(email)) return true;
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true } });
   return user?.plan !== "FREE";

@@ -201,6 +201,8 @@ function Blocks({ blocks, paragraphClassName }: { blocks: NoteBlock[]; paragraph
             );
           case "codeBlock":
             return <CodeBlock key={i} code={block.code} language={block.language} />;
+          case "divider":
+            return <hr key={i} className="my-2 border-0 border-t border-border-subtle" />;
           case "columns":
             return (
               <div key={i} className="grid grid-cols-1 gap-4 md:grid-cols-[repeat(var(--n),minmax(0,1fr))]" style={{ "--n": block.cols.length } as React.CSSProperties}>

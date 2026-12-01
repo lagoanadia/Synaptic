@@ -83,7 +83,9 @@ export type NoteBlock =
   | { type: "codeBlock"; code: string; language: string }
   // Side-by-side columns, each its own blocks (stored as ":::columns", ":::|"
   // between columns, ":::" at the end).
-  | { type: "columns"; cols: NoteBlock[][] };
+  | { type: "columns"; cols: NoteBlock[][] }
+  // A dividing line, stored as "---" on its own line.
+  | { type: "divider" };
 
 // Two-character markers and links are tried before `*`, so **bold** isn't read
 // as two *italics*. Image markers were already removed by parseContent.
@@ -211,6 +213,12 @@ function parseTextBlocks(text: string): NoteBlock[] {
     const trimmed = lines[i].trim();
 
     if (trimmed === "") {
+      i++;
+      continue;
+    }
+
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push({ type: "divider" });
       i++;
       continue;
     }

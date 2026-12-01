@@ -78,6 +78,8 @@ function blockToNode(b: NoteBlock): JSONContent {
     }
     case "paragraph":
       return para(b.inline, b.indent ?? 0);
+    case "divider":
+      return { type: "horizontalRule" };
     case "columns":
       return { type: "columns", content: b.cols.map((c) => ({ type: "column", content: c.length ? c.map(blockToNode) : [{ type: "paragraph" }] })) };
   }
@@ -182,7 +184,7 @@ function nodeToText(n: JSONContent): string {
       return [...(headed || !cols ? [] : [`| ${Array(cols).fill("---").join(" | ")} |`]), ...lines].join("\n");
     }
     case "horizontalRule":
-      return "";
+      return "---";
     case "columns":
       return [COLS_OPEN, (n.content ?? []).map((col) => blocksToText(col.content ?? [])).join(`\n${COLS_NEXT}\n`), COLS_CLOSE].join("\n");
     default:
