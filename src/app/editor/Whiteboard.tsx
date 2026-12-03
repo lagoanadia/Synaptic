@@ -4,7 +4,7 @@ import { useT } from "@/app/LangProvider";
 import { useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import Image from "@tiptap/extension-image";
-import { BOARD_COLORS, FONT_SIZES, colorOf, paintOf, snapBox as alignBox, snapResize, type Box, type Color, type Fill, type Guides, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
+import { BOARD_COLORS, FONT_SIZES, colorOf, paintOf, snapBox as alignBox, snapResize, scaleShape, type Box, type Color, type Fill, type Guides, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
 import { saveBoard } from "@/app/pursuits/[id]/boards";
 
 type Tool = "select" | "pen" | "line" | "arrow" | "rect" | "ellipse" | "text";
@@ -179,6 +179,8 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
   // Several shapes at once (Shift + click, Shift + drag a box, or a group).
   const [many, setMany] = useState<number[]>([]);
   const [manyMove, setManyMove] = useState<{ from: [number, number]; dx: number; dy: number } | null>(null);
+  // Several selected shapes resized together from the selection's corner.
+  const [manyResize, setManyResize] = useState<{ box: Box; kx: number; ky: number } | null>(null);
   const [marquee, setMarquee] = useState<{ a: [number, number]; b: [number, number] } | null>(null);
   const [moving, setMoving] = useState<{ kind: "move" | "resize" | "endA" | "endB" | "bend"; from: [number, number]; orig: Shape; live: Shape; riders?: number[] } | null>(null);
   // A line end over a shape it would stick to (highlighted while drawing).
@@ -390,7 +392,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
     const b = shapeBox(moving.live);
     return [b.x0 - a.x0, b.y0 - a.y0];
   })();
-  const shown = moving && selected !== null ? visible.map((sh, i) => (i === selected ? moving.live : moving.riders?.includes(i) ? moveShape(sh, riderShift[0], riderShift[1], true) : sh)) : manyMove ? visible.map((sh, i) => (many.includes(i) ? moveShape(sh, manyMove.dx, manyMove.dy, true) : sh)) : visible;
+  const shown = moving && selected !== null ? visible.map((sh, i) => (i === selected ? moving.live : moving.riders?.includes(i) ? moveShape(sh, riderShift[0], riderShift[1], true) : sh)) : manyMove ? visible.map((sh, i) => (many.includes(i) ? moveShape(sh, manyMove.dx, manyMove.dy, true) : sh)) : manyResize ? visible.map((sh, i) => (many.includes(i) ? scaleShape(sh, [manyResize.box.x0, manyResize.box.y0], manyResize.kx, manyResize.ky) : sh)) : visible;
   const manyBox = many.length > 1 && many.every((i) => shown[i]) ? many.map((i) => shapeBox(shown[i], shown)).reduce((u, b) => ({ x0: Math.min(u.x0, b.x0), y0: Math.min(u.y0, b.y0), x1: Math.max(u.x1, b.x1), y1: Math.max(u.y1, b.y1) })) : null;
   const grouped = !!manyBox && !!shapes[many[0]]?.g && many.every((i) => shapes[i]?.g === shapes[many[0]].g);
   const all = draft ? [...shown, draft] : shown;
@@ -613,6 +615,11 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
                 return;
               }
             }
+            // The corner of a multi-selection: resize them all together.
+            if (manyBox && Math.hypot(p[0] - (manyBox.x1 + 8), p[1] - (manyBox.y1 + 8)) <= 14) {
+              (e.target as Element).setPointerCapture?.(e.pointerId);
+              return setManyResize({ box: manyBox, kx: 1, ky: 1 });
+            }
             // On the corner handle: resize. On a shape: pick it and move it.
             const cur = selected !== null ? shapes[selected] : null;
             if (cur?.t === "line") {
@@ -698,6 +705,15 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
             const r = svg.current!.getBoundingClientRect();
             return setView(fitView({ z: view.z, x: panning.vx - ((e.clientX - panning.sx) / r.width) * vbW, y: panning.vy - ((e.clientY - panning.sy) / r.height) * vbH }));
           }
+          if (manyResize) {
+            const { box } = manyResize;
+            const p = at(e);
+            let kx = Math.max(0.1, (p[0] - 8 - box.x0) / Math.max(1, box.x1 - box.x0));
+            let ky = Math.max(0.1, (p[1] - 8 - box.y0) / Math.max(1, box.y1 - box.y0));
+            // Shift: keep the proportions.
+            if (e.shiftKey) kx = ky = Math.max(kx, ky);
+            return setManyResize({ box, kx, ky });
+          }
           if (manyMove) {
             const p = at(e);
             const dx = p[0] - manyMove.from[0];
@@ -746,6 +762,11 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           // A clean click (the pointer didn't travel) can be the first half of a double-click.
           lastDown.current.clean = Math.hypot(e.clientX - lastDown.current.x, e.clientY - lastDown.current.y) < 4;
           if (panning) return setPanning(null);
+          if (manyResize) {
+            const { box, kx, ky } = manyResize;
+            if (kx !== 1 || ky !== 1) commit(shapes.map((sh, i) => (many.includes(i) ? scaleShape(sh, [box.x0, box.y0], kx, ky) : sh)));
+            return setManyResize(null);
+          }
           if (manyMove) {
             if (manyMove.dx || manyMove.dy) commit(shapes.map((sh, i) => (many.includes(i) ? moveShape(sh, manyMove.dx, manyMove.dy, true) : sh)));
             return setManyMove(null);
@@ -819,7 +840,9 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
             className={`pointer-events-none absolute rounded-md border-[1.5px] border-[#2383e2] ${grouped ? "" : "border-dashed"}`}
             style={{ left: px(manyBox.x0 - 8), top: py(manyBox.y0 - 8), width: sw(manyBox.x1 - manyBox.x0 + 16), height: sh(manyBox.y1 - manyBox.y0 + 16) }}
           />
-          {!manyMove && (
+          {/* Drag this corner to resize everything selected (Shift: same proportions). */}
+          <span className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-[#2383e2] bg-white" style={{ left: px(manyBox.x1 + 8), top: py(manyBox.y1 + 8) }} />
+          {!manyMove && !manyResize && (
             <span className="absolute flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border-subtle bg-white p-0.5 text-xs shadow-sm" style={{ left: px((manyBox.x0 + manyBox.x1) / 2), top: `calc(${py(manyBox.y0 - 8)} - 36px)` }}>
               <button
                 type="button"

@@ -295,6 +295,22 @@ export function moveShape(s: Shape, dx: number, dy: number, keepLinks = false): 
   return { ...s, a: m(s.a), b: m(s.b) };
 }
 
+// Several shapes resized together: everything scales from `o` (their box's
+// top-left corner) by kx / ky; texts grow or shrink their letters too, and
+// lines keep what they're stuck to.
+export function scaleShape(s: Shape, o: Pt, kx: number, ky: number): Shape {
+  const f = ([x, y]: Pt): Pt => {
+    const [cx, cy] = clampPt([o[0] + (x - o[0]) * kx, o[1] + (y - o[1]) * ky]);
+    return [Math.round(cx), Math.round(cy)];
+  };
+  if (s.t === "pen") return { ...s, p: s.p.map(f) };
+  if (s.t === "text") {
+    const fs = Math.max(MIN_FONT, Math.min(MAX_FONT, Math.round((s.fs ?? 20) * Math.sqrt(kx * ky))));
+    return { ...s, a: f(s.a), ...(fs !== 20 ? { fs } : { fs: undefined }) };
+  }
+  return { ...s, a: f(s.a), b: f(s.b) };
+}
+
 // Drag the bottom-right corner of its box to `to`: boxes and circles
 // stretch, a line moves its far end, pen strokes scale.
 export function resizeShape(s: Shape, to: Pt): Shape {
