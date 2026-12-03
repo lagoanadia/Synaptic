@@ -50,6 +50,10 @@ function duplicateShapes(shapes: Shape[], picked: number[]): Shape[] {
   });
 }
 
+// Copied shapes (Ctrl+C or the right-click menu), shared by every board on
+// the page, so you can paste into another one.
+let boardClipboard: Shape[] = [];
+
 // Delete these shapes; lines stuck to them stay where they were drawn, loose.
 function removeShapes(shapes: Shape[], gone: number[]): Shape[] {
   const ids = new Set(gone.map((i) => shapes[i]).flatMap((sh) => (sh && "id" in sh && sh.id ? [sh.id] : [])));
@@ -243,6 +247,60 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => saveBoard(id, next), 600);
   };
+  // What's selected right now: several, or one shape with what sits inside
+  // it (a box's label goes along).
+  const pickedNow = (): number[] => {
+    if (!shapes) return [];
+    if (many.length) return many;
+    if (selected === null || !shapes[selected]) return [];
+    const own = shapes[selected];
+    const ob = own.t === "rect" || own.t === "ellipse" ? shapeBox(own) : null;
+    const inside = ob
+      ? shapes.flatMap((sh, j) => {
+          if (j === selected || sh.t === "line") return [];
+          const b = shapeBox(sh);
+          return b.x0 >= ob.x0 - 2 && b.x1 <= ob.x1 + 2 && b.y0 >= ob.y0 - 2 && b.y1 <= ob.y1 + 2 ? [j] : [];
+        })
+      : [];
+    return [selected, ...inside];
+  };
+  const copyShapes = (picked: number[]) => {
+    if (shapes) boardClipboard = picked.map((i) => shapes[i]);
+  };
+  const cutShapes = (picked: number[], keep = true) => {
+    if (!shapes) return;
+    if (keep) copyShapes(picked);
+    commit(removeShapes(shapes, picked));
+    setSelected(null);
+    setMany([]);
+  };
+  // Paste: a little down-right of the copied shapes (each paste a bit
+  // further), or with its top-left corner at `at` (right-click). The pasted
+  // shapes end up selected.
+  const pasteShapes = (at: [number, number] | null = null, ready?: Shape[]) => {
+    if (!shapes) return;
+    const source = ready ?? duplicateShapes(boardClipboard, boardClipboard.map((_, i) => i));
+    if (!source.length) return;
+    let copies = source;
+    if (at) {
+      const b = copies.map((sh) => shapeBox(sh, copies)).reduce((u, k) => ({ x0: Math.min(u.x0, k.x0), y0: Math.min(u.y0, k.y0), x1: 0, y1: 0 }));
+      copies = copies.map((sh) => moveShape(sh, at[0] - b.x0, at[1] - b.y0, true));
+    }
+    if (!ready) boardClipboard = copies;
+    commit([...shapes, ...copies]);
+    const idx = copies.map((_, k) => shapes.length + k);
+    setTool("select");
+    if (idx.length === 1) {
+      setMany([]);
+      setSelected(idx[0]);
+    } else {
+      setSelected(null);
+      setMany(idx);
+    }
+  };
+  // Right-click: copy, cut, paste, duplicate, delete.
+  const [menu, setMenu] = useState<{ x: number; y: number; p: [number, number] } | null>(null);
+
   // Ctrl/⌘ + B or I on a selected text: bold / italic. Only while you're working
   // on this board (the last click was inside it), so the page's own text isn't touched.
   const active = useRef(false);
@@ -251,7 +309,27 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
       active.current = !!wrap.current?.contains(e.target as Node);
     };
     const key = (e: KeyboardEvent) => {
-      if (!active.current || typing || selected === null || !shapes || !(e.ctrlKey || e.metaKey)) return;
+      if (!active.current || typing || !shapes) return;
+      // Typing in a field, or in an editor that isn't this board's page: not
+      // for the board. (The page's editor keeps the focus while you use the
+      // board inside it, so that one is fine.)
+      const tgt = e.target as HTMLElement | null;
+      if (tgt?.closest?.("input, textarea")) return;
+      if (tgt?.isContentEditable && !(wrap.current && tgt.contains(wrap.current))) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k0 = e.key.toLowerCase();
+      const picked = pickedNow();
+      const act = (fn: () => void) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fn();
+      };
+      if (mod && k0 === "c" && picked.length) return act(() => copyShapes(picked));
+      if (mod && k0 === "x" && picked.length) return act(() => cutShapes(picked));
+      if (mod && k0 === "v" && boardClipboard.length) return act(() => pasteShapes());
+      if (mod && k0 === "d" && picked.length) return act(() => pasteShapes(null, duplicateShapes(shapes, picked)));
+      if (!mod && (e.key === "Delete" || e.key === "Backspace") && picked.length) return act(() => cutShapes(picked, false));
+      if (selected === null || !mod) return;
       const cur = shapes[selected];
       const k = e.key.toLowerCase();
       if (cur?.t !== "text" || (k !== "b" && k !== "i")) return;
@@ -503,7 +581,26 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
         viewBox={`${view.x} ${view.y} ${vbW} ${vbH}`}
         className="block w-full touch-none select-none"
         style={{ aspectRatio: `${BOARD_W}/${frameH}`, backgroundImage: "radial-gradient(#dcdad5 1px, transparent 1px)", backgroundSize: "18px 18px", cursor: tool === "text" ? "text" : tool === "select" ? (panning ? "grabbing" : moving ? "move" : "default") : "crosshair" }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const r = svg.current!.getBoundingClientRect();
+          const p: [number, number] = [Math.round(view.x + ((e.clientX - r.left) / r.width) * vbW), Math.round(view.y + ((e.clientY - r.top) / r.height) * vbH)];
+          // On a shape that isn't selected: select it (with its group).
+          const hit = hitShape(shapes, p);
+          if (hit >= 0 && !many.includes(hit) && selected !== hit) {
+            const group = shapes[hit].g ? shapes.flatMap((sh, j) => (sh.g === shapes[hit].g ? [j] : [])) : [hit];
+            setSelected(group.length === 1 ? hit : null);
+            setMany(group.length > 1 ? group : []);
+          } else if (hit < 0) {
+            setSelected(null);
+            setMany([]);
+          }
+          setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, p });
+        }}
         onPointerDown={(e) => {
+          // The right button opens the menu (onContextMenu), it doesn't draw.
+          if (e.button === 2) return;
+          setMenu(null);
           const p = at(e);
           if (tool === "select") {
             // Second quick click on a text or box: edit it.
@@ -832,6 +929,37 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           )}
         </>
       )}
+      {menu && (() => {
+        const picked = pickedNow();
+        const item = "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] text-ink hover:bg-chip disabled:opacity-40";
+        const close = (fn: () => void) => () => {
+          fn();
+          setMenu(null);
+        };
+        return (
+          <>
+            <button type="button" aria-label={t("Cerrar")} className="fixed inset-0 z-30 cursor-default" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+            <div role="menu" className="absolute z-40 w-48 rounded-xl border border-border-subtle bg-white p-1 shadow-lg" style={{ left: Math.max(4, Math.min(menu.x, (svg.current?.clientWidth ?? 400) - 196)), top: menu.y + 200 > (svg.current?.clientHeight ?? 400) ? Math.max(4, menu.y - 200) : menu.y }}>
+              <button type="button" role="menuitem" className={item} disabled={!picked.length} onClick={close(() => copyShapes(picked))}>
+                {S("M8 8h12v12H8z|M4 16V4h12")} <span className="flex-1">{t("Copiar")}</span><kbd className="text-[11px] text-ink-faint">Ctrl+C</kbd>
+              </button>
+              <button type="button" role="menuitem" className={item} disabled={!picked.length} onClick={close(() => cutShapes(picked))}>
+                {S("M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M20 4 8.1 15.9|M14.5 14.5 20 20|M8.1 8.1 12 12")} <span className="flex-1">{t("Cortar")}</span><kbd className="text-[11px] text-ink-faint">Ctrl+X</kbd>
+              </button>
+              <button type="button" role="menuitem" className={item} disabled={!boardClipboard.length} onClick={close(() => pasteShapes(menu.p))}>
+                {S("M9 4h6v3H9z|M7 5H5v16h14V5h-2")} <span className="flex-1">{t("Pegar")}</span><kbd className="text-[11px] text-ink-faint">Ctrl+V</kbd>
+              </button>
+              <button type="button" role="menuitem" className={item} disabled={!picked.length} onClick={close(() => pasteShapes(null, duplicateShapes(shapes, picked)))}>
+                {S("M8 8h12v12H8z|M4 16V4h12|M14 11v6|M11 14h6")} <span className="flex-1">{t("Duplicar")}</span><kbd className="text-[11px] text-ink-faint">Ctrl+D</kbd>
+              </button>
+              <div className="my-1 h-px bg-border-subtle" />
+              <button type="button" role="menuitem" className={`${item} text-red-600`} disabled={!picked.length} onClick={close(() => cutShapes(picked, false))}>
+                {S("M4 7h16|M10 11v6|M14 11v6|M6 7l1 13h10l1-13|M9 7V4h6v3")} <span className="flex-1">{t("Eliminar")}</span><kbd className="text-[11px] text-ink-faint">Supr</kbd>
+              </button>
+            </div>
+          </>
+        );
+      })()}
       {typing && (
         <input
           autoFocus

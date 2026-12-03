@@ -1417,4 +1417,6 @@ export const de: Record<string, string> = {
   "Mapa de ideas añadido debajo": "Mindmap darunter eingefügt",
   "Mapa de ideas de la selección": "Mindmap der Auswahl",
   "Duplicar": "Duplizieren",
+  "Cortar": "Ausschneiden",
+  "Pegar": "Einfügen",
 };
