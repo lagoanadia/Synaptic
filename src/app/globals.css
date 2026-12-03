@@ -287,6 +287,12 @@ html.dark .callout-emoji:hover:not(:disabled) { background: rgb(255 255 255 / 0.
 }
 .rich-editor th { background: var(--color-chip); font-weight: 600; text-align: left; }
 .rich-editor .selectedCell { background: var(--color-accent-soft); }
+/* Columns you can resize: drag a column's right border (a blue line shows
+   it); a wide table scrolls sideways instead of overflowing. */
+.rich-editor th, .rich-editor td { position: relative; }
+.rich-editor .column-resize-handle { position: absolute; top: 0; right: -2px; bottom: -1px; width: 4px; background: var(--color-accent); pointer-events: none; }
+.rich-editor .ProseMirror.resize-cursor, .rich-editor.resize-cursor { cursor: col-resize; }
+.rich-editor .tableWrapper { overflow-x: auto; }
 .rich-editor p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   color: var(--color-ink-faint);

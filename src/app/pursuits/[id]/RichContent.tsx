@@ -168,7 +168,15 @@ function Blocks({ blocks, paragraphClassName }: { blocks: NoteBlock[]; paragraph
           case "table":
             return (
               <div key={i} className="overflow-x-auto">
-                <table className="w-full border-collapse text-sm leading-relaxed">
+                <table className={`border-collapse text-sm leading-relaxed ${block.widths ? "table-fixed" : "w-full"}`} style={block.widths?.every((w) => w) ? { width: block.widths.reduce<number>((n, w) => n + (w ?? 0), 0) } : block.widths ? { width: "100%" } : undefined}>
+                  {/* Columns resized in the editor keep their width here. */}
+                  {block.widths && (
+                    <colgroup>
+                      {block.widths.map((w, j) => (
+                        <col key={j} style={w ? { width: w } : undefined} />
+                      ))}
+                    </colgroup>
+                  )}
                   {block.header.length > 0 && (
                   <thead>
                     <tr>

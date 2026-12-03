@@ -272,7 +272,8 @@ export function RichEditor({
       LetterableOrderedList,
       Callout,
       CalloutShortcut,
-      TableKit.configure({ table: { resizable: false } }),
+      // Columns resize by dragging their border (widths are kept in the note).
+      TableKit.configure({ table: { resizable: true, cellMinWidth: 60, lastColumnResizable: false } }),
       ImageWithBoards,
       PdfCard,
       Indentation,

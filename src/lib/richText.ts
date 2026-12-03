@@ -67,9 +67,10 @@ function blockToNode(b: NoteBlock): JSONContent {
         ...(b.code ? { content: [{ type: "text", text: b.code }] } : {}),
       };
     case "table": {
+      const width = (k: number) => b.widths?.[k] ?? null;
       const row = (cells: InlineNode[][], cellType: string): JSONContent => ({
         type: "tableRow",
-        content: cells.map((c) => ({ type: cellType, content: [para(c)] })),
+        content: cells.map((c, k) => ({ type: cellType, ...(width(k) ? { attrs: { colwidth: [width(k)] } } : {}), content: [para(c)] })),
       });
       return {
         type: "table",
@@ -181,7 +182,13 @@ function nodeToText(n: JSONContent): string {
       // No header row: a "| --- |" line first says so.
       const headed = rows[0]?.content?.some((cell) => cell.type === "tableHeader");
       const cols = rows[0]?.content?.length ?? 0;
-      return [...(headed || !cols ? [] : [`| ${Array(cols).fill("---").join(" | ")} |`]), ...lines].join("\n");
+      // Columns resized by hand keep their width ("|~120|~|").
+      const widths = (rows[0]?.content ?? []).map((cell) => {
+        const w = (cell.attrs?.colwidth as number[] | null | undefined)?.[0];
+        return typeof w === "number" && w > 0 ? Math.round(w) : null;
+      });
+      const widthLine = widths.some((w) => w) ? [`|${widths.map((w) => `~${w ?? ""}`).join("|")}|`] : [];
+      return [...widthLine, ...(headed || !cols ? [] : [`| ${Array(cols).fill("---").join(" | ")} |`]), ...lines].join("\n");
     }
     case "horizontalRule":
       return "---";

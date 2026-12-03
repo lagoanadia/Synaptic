@@ -52,7 +52,7 @@ function block(b: NoteBlock): string {
     case "image":
       return `<div class="x-b"><img class="x-img" src="${esc(b.url)}" alt=""></div>`;
     case "table":
-      return `<div class="x-b"><table class="x-table">${b.header.length ? `<tr>${b.header.map((c) => `<th>${inline(c)}</th>`).join("")}</tr>` : ""}${b.rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+      return `<div class="x-b"><table class="x-table"${b.widths ? ' style="table-layout:fixed"' : ""}>${b.widths ? `<colgroup>${b.widths.map((w) => `<col${w ? ` style="width:${w}px"` : ""}>`).join("")}</colgroup>` : ""}${b.header.length ? `<tr>${b.header.map((c) => `<th>${inline(c)}</th>`).join("")}</tr>` : ""}${b.rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
     case "codeBlock":
       return `<div class="x-b x-code">${b.language ? `<span class="x-lang">${esc(b.language)}</span>` : ""}${esc(b.code)}</div>`;
     case "divider":

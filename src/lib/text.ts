@@ -79,7 +79,9 @@ export type NoteBlock =
   | { type: "image"; url: string }
   | { type: "pdf"; url: string; title: string; cover: string }
   // No header row: `header` is empty and every row is in `rows`.
-  | { type: "table"; header: InlineNode[][]; rows: InlineNode[][][] }
+  // widths: each column's width in px when it was resized (null = auto),
+  // stored as a "|~120|~|~200|" line just above the table.
+  | { type: "table"; header: InlineNode[][]; rows: InlineNode[][][]; widths?: (number | null)[] }
   | { type: "codeBlock"; code: string; language: string }
   // Side-by-side columns, each its own blocks (stored as ":::columns", ":::|"
   // between columns, ":::" at the end).
@@ -140,6 +142,8 @@ const LIST_LINE = /^( *)(-|○|▪|\d+\.|[a-zA-Z]\.)\s+(.*)$/;
 // pipes required, so a line that just happens to contain a "|" mid-sentence
 // isn't mistaken for a table.
 const TABLE_ROW = /^\|(.+)\|$/;
+// "|~120|~|~200|": a table's column widths (px; empty = auto).
+const TABLE_WIDTHS = /^\|(?:\s*~\d*\s*\|)+$/;
 // A code block: `<` or `<lang` on its own line, verbatim lines, then `>` alone.
 const CODE_FENCE_START = /^<\s*([a-zA-Z0-9+#.]*)\s*$/;
 const CODE_FENCE_END = /^>\s*$/;
@@ -268,7 +272,14 @@ function parseTextBlocks(text: string): NoteBlock[] {
     if (TABLE_ROW.test(trimmed)) {
       const tableRows: InlineNode[][][] = [];
       let noHeader = false;
+      let widths: (number | null)[] | undefined;
       while (i < lines.length && TABLE_ROW.test(lines[i].trim())) {
+        // The column widths line, before anything else.
+        if (tableRows.length === 0 && !noHeader && !widths && TABLE_WIDTHS.test(lines[i].trim())) {
+          widths = lines[i].trim().slice(1, -1).split("|").map((c) => Number(c.trim().slice(1)) || null);
+          i++;
+          continue;
+        }
         // Markdown's "| --- | :---: |" separator is layout, not a row.
         // (Each cell is dashes; a row of empty cells is still a row.)
         // One BEFORE any row means the table has no header row.
@@ -277,7 +288,8 @@ function parseTextBlocks(text: string): NoteBlock[] {
         i++;
       }
       const [header, ...rows] = tableRows;
-      if (header) blocks.push(noHeader ? { type: "table", header: [], rows: tableRows } : { type: "table", header, rows });
+      const w = widths?.some((x) => x) ? { widths } : {};
+      if (header) blocks.push(noHeader ? { type: "table", header: [], rows: tableRows, ...w } : { type: "table", header, rows, ...w });
       continue;
     }
 
