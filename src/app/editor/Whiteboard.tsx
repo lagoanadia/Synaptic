@@ -127,6 +127,9 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
   };
   const pick = (c: Color) => {
     setColor(c);
+    // A text being written takes the colour too.
+    const writing = typingRef.current;
+    if (writing) return setTyping({ ...writing, c });
     if (many.length && shapes) commit(shapes.map((sh, j) => (many.includes(j) ? { ...sh, c } : sh)));
     else if (selected !== null && shapes?.[selected]) commit(shapes.map((sh, j) => (j === selected ? { ...sh, c } : sh)));
   };
@@ -316,7 +319,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
   const sel = selected !== null ? shown[selected] : undefined;
   // The toolbar shows what's selected: its colour and fill (else what you'd draw with).
   const selOne = selected !== null ? shapes[selected] : many.length ? shapes[many[0]] : undefined;
-  const shownColor: Color = selOne ? selOne.c : color;
+  const shownColor: Color = typing ? typing.c : selOne ? selOne.c : color;
   const shownFill: Fill | null = selOne ? (selOne.t === "rect" || selOne.t === "ellipse" ? (selOne.f ?? null) : null) : fill;
   const editText = (i: number, patch: { fs?: number; b?: boolean; i?: boolean }) => {
     const cur = shapes[i];
@@ -415,11 +418,11 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
         ))}
         <span className="mx-1 h-5 w-px bg-border-subtle" />
         <span className="relative">
-          <button type="button" title={t("Color")} aria-label={t("Color")} aria-expanded={palette} onClick={() => setPalette((o) => !o)} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
+          <button type="button" title={t("Color")} aria-label={t("Color")} aria-expanded={palette} onMouseDown={(e) => e.preventDefault()} onClick={() => setPalette((o) => !o)} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
             <span className="size-5 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.15)]" style={{ background: paintOf(shownColor) }} />
           </button>
         </span>
-        <button type="button" title={t("Relleno")} aria-label={t("Relleno")} onClick={pickFill} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
+        <button type="button" title={t("Relleno")} aria-label={t("Relleno")} onMouseDown={(e) => e.preventDefault()} onClick={pickFill} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
           <span className="size-[18px] rounded-[5px] border-2" style={{ borderColor: paintOf(shownColor), background: shownFill === "solid" ? paintOf(shownColor) : shownFill === "soft" ? `color-mix(in srgb, ${paintOf(shownColor)} 18%, transparent)` : "transparent" }} />
         </button>
         <button type="button" title={t("Alineación automática (Ctrl al arrastrar: libre)")} aria-label={t("Alineación automática")} aria-pressed={snapOn} onClick={toggleSnap} className={`grid size-8 place-items-center rounded-lg ${snapOn ? "bg-chip text-ink" : "text-ink-muted hover:text-ink"}`}>
@@ -482,6 +485,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
                   key={String(c)}
                   type="button"
                   aria-label={colorOf(c)}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     pick(c);
                     setPalette(false);
