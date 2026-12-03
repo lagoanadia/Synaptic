@@ -1414,4 +1414,7 @@ export const de: Record<string, string> = {
   "Toca ✕ para quitar una asignatura.": "Tippe auf ✕, um ein Fach zu entfernen.",
   "Volver a poner {0}": "{0} zurückholen",
   "Quitar {0}": "{0} entfernen",
+  "Mapa de ideas añadido debajo": "Mindmap darunter eingefügt",
+  "Mapa de ideas de la selección": "Mindmap der Auswahl",
+  "Duplicar": "Duplizieren",
 };

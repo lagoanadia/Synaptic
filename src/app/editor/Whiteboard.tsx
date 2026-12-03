@@ -4,7 +4,7 @@ import { useT } from "@/app/LangProvider";
 import { useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import Image from "@tiptap/extension-image";
-import { BOARD_COLORS, FONT_SIZES, colorOf, paintOf, snapBox as alignBox, type Box, type Color, type Fill, type Guides, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
+import { BOARD_COLORS, FONT_SIZES, colorOf, paintOf, snapBox as alignBox, snapResize, type Box, type Color, type Fill, type Guides, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
 import { saveBoard } from "@/app/pursuits/[id]/boards";
 
 type Tool = "select" | "pen" | "line" | "arrow" | "rect" | "ellipse" | "text";
@@ -24,6 +24,31 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   { id: "ellipse", label: "Círculo", icon: S("M12 5c4.4 0 8 3.1 8 7s-3.6 7-8 7-8-3.1-8-7 3.6-7 8-7Z") },
   { id: "text", label: "Texto", icon: S("M5 6V4h14v2|M12 4v16|M9 20h6") },
 ];
+
+// Copies of these shapes, a little down and to the right: new ids, the
+// copies' lines stuck to the copies, and their own group if they had one.
+function duplicateShapes(shapes: Shape[], picked: number[]): Shape[] {
+  const ids = new Map<string, string>();
+  const groups = new Map<string, string>();
+  for (const i of picked) {
+    const sh = shapes[i];
+    if ("id" in sh && sh.id) ids.set(sh.id, newShapeId());
+    if (sh.g && !groups.has(sh.g)) groups.set(sh.g, newShapeId());
+  }
+  return picked.map((i) => {
+    const sh = moveShape(shapes[i], 20, 20, true);
+    const out = { ...sh } as Shape & { id?: string; fa?: string; fb?: string };
+    if (out.id) out.id = ids.get(out.id);
+    if (out.g) out.g = groups.get(out.g);
+    if (out.t === "line") {
+      if (out.fa) out.fa = ids.get(out.fa);
+      if (out.fb) out.fb = ids.get(out.fb);
+      if (!out.fa) delete out.fa;
+      if (!out.fb) delete out.fb;
+    }
+    return out as Shape;
+  });
+}
 
 // Delete these shapes; lines stuck to them stay where they were drawn, loose.
 function removeShapes(shapes: Shape[], gone: number[]): Shape[] {
@@ -126,6 +151,22 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
     return () => ro.disconnect();
   }, [shapes === null, done]);
   const [panning, setPanning] = useState<{ sx: number; sy: number; vx: number; vy: number } | null>(null);
+  // Space held: dragging moves around the board instead of selecting.
+  const spaceDown = useRef(false);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !(e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]")) spaceDown.current = true;
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Space") spaceDown.current = false;
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
   // Select tool: the chosen shape, and what a drag on it does.
   const [selected, setSelected] = useState<number | null>(null);
   // Several shapes at once (Shift + click, Shift + drag a box, or a group).
@@ -377,23 +418,6 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           <button type="button" title={t("Color")} aria-label={t("Color")} aria-expanded={palette} onClick={() => setPalette((o) => !o)} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
             <span className="size-5 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.15)]" style={{ background: paintOf(shownColor) }} />
           </button>
-          {palette && (
-            <span className="absolute top-full left-0 z-20 mt-1.5 flex items-center gap-1.5 rounded-xl border border-border-subtle bg-white p-2 shadow-lg">
-              {BOARD_COLORS.map((_, i) => i as Color).map((c) => (
-                <button
-                  key={String(c)}
-                  type="button"
-                  aria-label={colorOf(c)}
-                  onClick={() => {
-                    pick(c);
-                    setPalette(false);
-                  }}
-                  className={`size-6 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.12)] ${colorOf(c) === colorOf(shownColor) ? "ring-2 ring-ink ring-offset-2" : ""}`}
-                  style={{ background: paintOf(c) }}
-                />
-              ))}
-            </span>
-          )}
         </span>
         <button type="button" title={t("Relleno")} aria-label={t("Relleno")} onClick={pickFill} className="grid size-8 place-items-center rounded-lg hover:bg-chip">
           <span className="size-[18px] rounded-[5px] border-2" style={{ borderColor: paintOf(shownColor), background: shownFill === "solid" ? paintOf(shownColor) : shownFill === "soft" ? `color-mix(in srgb, ${paintOf(shownColor)} 18%, transparent)` : "transparent" }} />
@@ -449,13 +473,32 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           <button type="button" onClick={() => setView({ x: 0, y: 0, z: 1 })} title={t("Ver todo")} className="min-w-11 rounded-full px-1.5 py-1 tabular-nums hover:bg-chip">{Math.round(view.z * 100)}%</button>
           <button type="button" onClick={() => zoomAt(1.25)} disabled={view.z >= 4} aria-label={t("Acercar")} title={t("Acercar")} className="grid size-7 place-items-center rounded-full hover:bg-chip disabled:opacity-30">+</button>
         </span>
+        {/* The colours: their own line under the tools (a pop-up got cut off
+            in a narrow column). */}
+        {palette && (
+            <span className="flex basis-full flex-wrap items-center gap-1.5 border-t border-border-subtle px-1.5 pt-1.5 pb-0.5">
+              {BOARD_COLORS.map((_, i) => i as Color).map((c) => (
+                <button
+                  key={String(c)}
+                  type="button"
+                  aria-label={colorOf(c)}
+                  onClick={() => {
+                    pick(c);
+                    setPalette(false);
+                  }}
+                  className={`size-6 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.12)] ${colorOf(c) === colorOf(shownColor) ? "ring-2 ring-ink ring-offset-2" : ""}`}
+                  style={{ background: paintOf(c) }}
+                />
+              ))}
+            </span>
+          )}
       </div>
       <div className="relative">
       <svg
         ref={svg}
         viewBox={`${view.x} ${view.y} ${vbW} ${vbH}`}
         className="block w-full touch-none select-none"
-        style={{ aspectRatio: `${BOARD_W}/${frameH}`, backgroundImage: "radial-gradient(#dcdad5 1px, transparent 1px)", backgroundSize: "18px 18px", cursor: tool === "text" ? "text" : tool === "select" ? (moving || panning ? "grabbing" : "grab") : "crosshair" }}
+        style={{ aspectRatio: `${BOARD_W}/${frameH}`, backgroundImage: "radial-gradient(#dcdad5 1px, transparent 1px)", backgroundSize: "18px 18px", cursor: tool === "text" ? "text" : tool === "select" ? (panning ? "grabbing" : moving ? "move" : "default") : "crosshair" }}
         onPointerDown={(e) => {
           const p = at(e);
           if (tool === "select") {
@@ -524,8 +567,10 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
             } else {
               setSelected(null);
               setMany([]);
-              // Empty space: drag to move around the board.
-              setPanning({ sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y });
+              // Empty space: drag a box to select what it touches. To move
+              // around the board: hold Space, or drag with the middle button.
+              if (spaceDown.current || e.button === 1) setPanning({ sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y });
+              else setMarquee({ a: p, b: p });
             }
             return;
           }
@@ -571,7 +616,16 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
               const [sx, sy] = snapShift(shapeBox(moveShape(o, dx, dy), shapes), selected !== null ? [selected, ...(moving.riders ?? [])] : [], e);
               live = moveShape(o, dx + sx, dy + sy);
             }
-            else if (moving.kind === "resize") live = resizeShape(o, p);
+            else if (moving.kind === "resize") {
+              // Lines up with the neighbours while resizing too: same edge
+              // or the same width / height (Ctrl: free).
+              const others = snapOn && !(e.ctrlKey || e.metaKey) && o.t !== "line" ? shapes.flatMap((sh, i) => (i === selected || sh.t === "line" || sh.t === "text" ? [] : [shapeBox(sh, shapes)])) : [];
+              if (others.length) {
+                const r = snapResize(shapeBox(o), p, others, 8 / view.z);
+                setGuides(r.guides.x.length || r.guides.y.length ? r.guides : null);
+                live = resizeShape(o, r.to);
+              } else live = resizeShape(o, p);
+            }
             else if (o.t === "line" && moving.kind === "bend") live = { ...o, bend: bendFor(o, shapes, p) };
             else if (o.t === "line") {
               const { fa, fb, ...free } = o;
@@ -598,10 +652,15 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           if (marquee) {
             const x0 = Math.min(marquee.a[0], marquee.b[0]), x1 = Math.max(marquee.a[0], marquee.b[0]);
             const y0 = Math.min(marquee.a[1], marquee.b[1]), y1 = Math.max(marquee.a[1], marquee.b[1]);
-            const inside = shapes.flatMap((sh, i) => {
-              const b = shapeBox(sh, shapes);
-              return b.x0 >= x0 && b.x1 <= x1 && b.y0 >= y0 && b.y1 <= y1 ? [i] : [];
-            });
+            // Everything the box touches, with the rest of its group.
+            const tiny = x1 - x0 < 4 && y1 - y0 < 4;
+            const touched = tiny
+              ? []
+              : shapes.flatMap((sh, i) => {
+                  const b = shapeBox(sh, shapes);
+                  return b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1 ? [i] : [];
+                });
+            const inside = [...new Set(touched.flatMap((i) => (shapes[i].g ? shapes.flatMap((sh, j) => (sh.g === shapes[i].g ? [j] : [])) : [i])))];
             const next = [...new Set([...many, ...(selected !== null ? [selected] : []), ...inside])];
             setSelected(next.length === 1 ? next[0] : null);
             setMany(next.length > 1 ? next : []);
@@ -678,6 +737,19 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
               >
                 {grouped ? S("M4 4h7v7H4z|M13 13h7v7h-7z") : S("M3 3h18v18H3z|M7 7h4v4H7z|M13 13h4v4h-4z")}
                 {grouped ? t("Desagrupar") : t("Agrupar")}
+              </button>
+              <button
+                type="button"
+                title={t("Duplicar")}
+                aria-label={t("Duplicar")}
+                onClick={() => {
+                  const copies = duplicateShapes(shapes, many);
+                  commit([...shapes, ...copies]);
+                  setMany(copies.map((_, k) => shapes.length + k));
+                }}
+                className="grid size-7 place-items-center rounded-full text-ink-muted hover:text-ink"
+              >
+                {S("M8 8h12v12H8z|M4 16V4h12")}
               </button>
               <button
                 type="button"

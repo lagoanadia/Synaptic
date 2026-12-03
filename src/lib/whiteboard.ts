@@ -354,3 +354,32 @@ export function snapBox(box: Box, others: Box[], threshold: number): { dx: numbe
   }
   return { dx, dy, guides };
 }
+
+// Resizing from the bottom-right corner (top-left stays): the corner sticks
+// to a neighbour's edge or centre line, or to the size that makes the box
+// as wide / tall as a neighbour — whichever is closest. Guides show it.
+export function snapResize(box: Box, corner: Pt, others: Box[], threshold: number): { to: Pt; guides: Guides } {
+  const pick = (axis: "x" | "y") => {
+    const start = axis === "x" ? box.x0 : box.y0;
+    const at = axis === "x" ? corner[0] : corner[1];
+    let best = at;
+    let min = threshold + 1;
+    let guide: number | null = null;
+    for (const o of others) {
+      const edges = axis === "x" ? [o.x0, o.x1, (o.x0 + o.x1) / 2] : [o.y0, o.y1, (o.y0 + o.y1) / 2];
+      const size = axis === "x" ? o.x1 - o.x0 : o.y1 - o.y0;
+      for (const v of [...edges, start + size]) {
+        if (v <= start + 4) continue;
+        if (Math.abs(v - at) < min) {
+          min = Math.abs(v - at);
+          best = v;
+          guide = v;
+        }
+      }
+    }
+    return { v: min <= threshold ? best : at, guide: min <= threshold ? guide : null };
+  };
+  const x = pick("x");
+  const y = pick("y");
+  return { to: [Math.round(x.v), Math.round(y.v)], guides: { x: x.guide !== null ? [x.guide] : [], y: y.guide !== null ? [y.guide] : [] } };
+}

@@ -7,7 +7,7 @@ import { ArrowDown, CardsIcon, CheckIcon, ImageIcon, LinkIcon, MapIcon, QuoteIco
 import { BlockMoves, blockAt, deleteBlock, dropBlock, endDrag, moveBlock, startDrag } from "./blocks";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type Editor, type JSONContent } from "@tiptap/react";
 import { Extension, wrappingInputRule } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -198,7 +198,8 @@ export function RichEditor({
   // "/ Pizarra": makes a board and returns its image URL.
   onBoard?: () => Promise<string>;
   // Toolbar mind map: the AI maps the page into a board (its URL) or an error.
-  onMindMap?: () => Promise<{ error: string | null; src?: string }>;
+  // selected: map just this text (else the whole page).
+  onMindMap?: (selected?: string) => Promise<{ error: string | null; src?: string }>;
   // A pasted screenshot can be turned into text: the image (a JPEG data
   // URL) → its text, or an error.
   onImageToText?: (image: string) => Promise<{ error: string | null; text?: string }>;
@@ -364,6 +365,25 @@ export function RichEditor({
     setBlockMenu(true);
   }
 
+  // Something (a board, a mind map) right after the block the cursor — or
+  // the end of the selection — is in.
+  const insertAfterCursor = (node: JSONContent) => {
+    if (!editor) return;
+    const { from, to, empty } = editor.state.selection;
+    const $at = editor.state.doc.resolve(Math.min(empty ? from : to, editor.state.doc.content.size));
+    const pos = $at.depth > 0 ? $at.after($at.depth) : $at.pos;
+    editor.chain().focus().insertContentAt(pos, node).run();
+  };
+  // A mind map of the selected text (or of the whole page if nothing is
+  // selected), placed where the cursor is.
+  const mindMapHere = async (): Promise<string | null> => {
+    if (!editor || !onMindMap) return null;
+    const { from, to, empty } = editor.state.selection;
+    const selected = empty ? undefined : editor.state.doc.textBetween(from, to, "\n").trim() || undefined;
+    const r = await onMindMap(selected);
+    if (r.src) insertAfterCursor({ type: "image", attrs: { src: r.src } });
+    return r.error;
+  };
   const items = slash ? slashItems(t, !!onUploadImage, !!onBoard, !!onUploadPdf).filter((it) => fold(it.label).split(" ").some((w) => w.startsWith(fold(slash.query)))) : [];
   const pick = (it: SlashItem) => {
     if (!slash || !editor) return;
@@ -432,7 +452,7 @@ export function RichEditor({
     return (
       <>
       {/* Same formatting bar as the full editor, so a page edits the same way. */}
-      <Toolbar editor={editor} pdf={!!onUploadPdf} onImage={onUploadImage || onUploadPdf ? () => fileInput.current?.click() : undefined} onBoard={onBoard ? () => onBoard().then((src) => editor.chain().focus().setImage({ src }).createParagraphNear().run()) : undefined} onMindMap={onMindMap ? async () => { const r = await onMindMap(); if (r.src) editor.chain().focus("end").setImage({ src: r.src }).createParagraphNear().run(); return r.error; } : undefined} uploading={uploading} extras={toolbarExtras} bare />
+      <Toolbar editor={editor} pdf={!!onUploadPdf} onImage={onUploadImage || onUploadPdf ? () => fileInput.current?.click() : undefined} onBoard={onBoard ? () => onBoard().then((src) => editor.chain().focus().setImage({ src }).createParagraphNear().run()) : undefined} onMindMap={onMindMap ? () => mindMapHere() : undefined} uploading={uploading} extras={toolbarExtras} bare />
       <div
         ref={wrap}
         className="relative"
@@ -477,7 +497,7 @@ export function RichEditor({
             >
               <GripIcon />
             </button>
-            {blockMenu && <BlockMenu editor={editor} pos={handle.pos} onMove={moveFromMenu} onDone={() => {
+            {blockMenu && <BlockMenu editor={editor} pos={handle.pos} onMove={moveFromMenu} onBoard={onBoard} onMindMap={onMindMap ? (text) => onMindMap(text) : undefined} onDone={() => {
                 setHandle(null);
                 setBlockMenu(false);
               }} />}
@@ -516,7 +536,7 @@ export function RichEditor({
             ))}
           </div>
         )}
-        {sel && <SelectionBar key={`${sel.top}-${sel.left}`} editor={editor} sel={sel} onCard={onCard} onMap={onMap} />}
+        {sel && <SelectionBar key={`${sel.top}-${sel.left}`} editor={editor} sel={sel} onCard={onCard} onMap={onMap} onMindMap={onMindMap ? mindMapHere : undefined} />}
         {hint && hinted && !sel && (
           <div
             className="absolute z-20 flex w-72 flex-col gap-1 rounded-lg bg-white p-3 text-sm shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)]"
@@ -546,7 +566,7 @@ export function RichEditor({
         editor={editor}
         pdf={!!onUploadPdf}
         onImage={onUploadImage || onUploadPdf ? () => fileInput.current?.click() : undefined}
-        onBoard={onBoard ? () => onBoard().then((src) => editor.chain().focus().setImage({ src }).createParagraphNear().run()) : undefined} onMindMap={onMindMap ? async () => { const r = await onMindMap(); if (r.src) editor.chain().focus("end").setImage({ src: r.src }).createParagraphNear().run(); return r.error; } : undefined}
+        onBoard={onBoard ? () => onBoard().then((src) => editor.chain().focus().setImage({ src }).createParagraphNear().run()) : undefined} onMindMap={onMindMap ? () => mindMapHere() : undefined}
         uploading={uploading}
         extras={toolbarExtras}
       />
@@ -772,11 +792,14 @@ function SelectionBar({
   sel,
   onCard,
   onMap,
+  onMindMap,
 }: {
   editor: Editor;
   sel: Sel;
   onCard?: (text: string) => Promise<{ error: string | null }>;
   onMap?: (text: string) => Promise<{ error: string | null; href?: string }>;
+  // A mind map of just the selected text, placed under it.
+  onMindMap?: () => Promise<string | null>;
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -869,9 +892,9 @@ function SelectionBar({
           <button type="button" title={t("Color del texto")} aria-label={t("Color del texto")} onClick={() => setSub(sub === "color" ? null : "color")} className={cell(sub === "color")}>
             <span className="grid size-5 place-items-center rounded border border-border-subtle text-[11px] font-bold" style={{ color: s.color ? TEXT_COLORS.find((x) => x.i === s.color)?.c : undefined }}>A</span>
           </button>
-          <button type="button" title={t("Negrita")} aria-label={t("Negrita")} onClick={() => c().toggleBold().run()} className={cell(s.bold)}><b>B</b></button>
-          <button type="button" title={t("Cursiva")} aria-label={t("Cursiva")} onClick={() => c().toggleItalic().run()} className={cell(s.italic)}><i className="font-serif">I</i></button>
-          <button type="button" title={t("Subrayado")} aria-label={t("Subrayado")} onClick={() => c().toggleUnderline().run()} className={cell(s.underline)}><u>U</u></button>
+          <button type="button" title={t("Negrita")} aria-label={t("Negrita")} onClick={() => c().toggleBold().run()} className={cell(s.bold)}><b>{t("N")}</b></button>
+          <button type="button" title={t("Cursiva")} aria-label={t("Cursiva")} onClick={() => c().toggleItalic().run()} className={cell(s.italic)}><i>{t("K")}</i></button>
+          <button type="button" title={t("Subrayado")} aria-label={t("Subrayado")} onClick={() => c().toggleUnderline().run()} className={cell(s.underline)}><u>{t("S")}</u></button>
           <button type="button" title={t("Quitar formato")} aria-label={t("Quitar formato")} onClick={() => c().unsetAllMarks().run()} className={cell(false)}><span className="text-xs">T<sub>x</sub></span></button>
           <button
             type="button"
@@ -886,8 +909,8 @@ function SelectionBar({
           >
             <LinkIcon />
           </button>
-          <button type="button" title={t("Tachado")} aria-label={t("Tachado")} onClick={() => c().toggleStrike().run()} className={cell(s.strike)}><s>S</s></button>
-          <button type="button" title={t("Código en línea (Ctrl+E)")} aria-label={t("Código")} onClick={() => c().toggleCode().run()} className={cell(s.code)}><span className="font-mono text-xs">{"</>"}</span></button>
+          <button type="button" title={t("Tachado")} aria-label={t("Tachado")} onClick={() => c().toggleStrike().run()} className={cell(s.strike)}><s className="text-xs">abc</s></button>
+          <button type="button" title={t("Código en línea (Ctrl+E)")} aria-label={t("Código")} onClick={() => c().toggleCode().run()} className={cell(s.code)}><span className="font-mono text-[12px]">{"`c`"}</span></button>
         </div>
         {sub === "color" && (
           <div className="mt-1 flex items-center justify-between rounded-lg bg-chip/50 p-1.5">
@@ -897,9 +920,14 @@ function SelectionBar({
             ))}
           </div>
         )}
-        {(onCard || onMap) && (
+        {(onCard || onMap || onMindMap) && (
           <>
             <div className="my-1 h-px bg-border-subtle" />
+            {onMindMap && (
+              <button type="button" disabled={busy} onClick={() => go(async () => ({ error: await onMindMap() }), t("Mapa de ideas añadido debajo"))} className={row}>
+                <span className="grid w-[15px] place-items-center text-[13px]">⌘</span> {t("Mapa de ideas de la selección")}
+              </button>
+            )}
             {onCard && (
               <button type="button" disabled={busy} onClick={() => go(() => onCard(sel.text), t("Tarjeta creada · la verás en Repasar"))} className={row}>
                 <CardsIcon size={15} /> {t("Crear tarjeta")}
@@ -1068,9 +1096,24 @@ const KINDS: { kind: BlockKind; label: string; icon: React.ReactNode }[] = [
   { kind: "callout", label: "Aviso", icon: <QuoteIcon size={13} /> },
   { kind: "code", label: "Código", icon: "</>" },
 ];
-function BlockMenu({ editor, pos, onMove, onDone }: { editor: Editor; pos: number; onMove: (dir: -1 | 1) => void; onDone: () => void }) {
+function BlockMenu({
+  editor,
+  pos,
+  onMove,
+  onDone,
+  onBoard,
+  onMindMap,
+}: {
+  editor: Editor;
+  pos: number;
+  onMove: (dir: -1 | 1) => void;
+  onDone: () => void;
+  onBoard?: () => Promise<string>;
+  onMindMap?: (text?: string) => Promise<{ error: string | null; src?: string }>;
+}) {
   const t = useT();
   const [cols, setCols] = useState(false);
+  const [busy, setBusy] = useState(false);
   // Opens downwards; near the bottom of the window it opens upwards
   // instead, and if it fits neither way it scrolls inside.
   const box = useRef<HTMLDivElement>(null);
@@ -1092,6 +1135,13 @@ function BlockMenu({ editor, pos, onMove, onDone }: { editor: Editor; pos: numbe
   const type = node?.type.name ?? "";
   const convertible = ["paragraph", "heading", "bulletList", "orderedList", "blockquote", "codeBlock"].includes(type);
   const isCols = type === "columns";
+  // "Insertar": the new block goes right under this one (a list: under the
+  // whole list).
+  const under = () => {
+    const at = ["bulletList", "orderedList"].includes(type) ? top : pos;
+    return at + (editor.state.doc.nodeAt(at)?.nodeSize ?? 0);
+  };
+  const putUnder = (node: JSONContent) => editor.chain().focus().insertContentAt(under(), node).run();
   const row = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] text-ink hover:bg-chip";
   const ic = "grid size-6 shrink-0 place-items-center rounded border border-border-subtle bg-white text-[11px] text-ink-muted";
   const shape = (n: number) => (
@@ -1141,7 +1191,52 @@ function BlockMenu({ editor, pos, onMove, onDone }: { editor: Editor; pos: numbe
           ))}
         </>
       )}
-      <div className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-ink-faint">{t("Columnas")}</div>
+      <div className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-ink-faint">{t("Insertar")}</div>
+      {!cols && onBoard && (
+        <button
+          type="button"
+          className={row}
+          onClick={async () => {
+            const src = await onBoard();
+            putUnder({ type: "image", attrs: { src } });
+            onDone();
+          }}
+        >
+          <span className={ic}>✎</span>
+          {t("Pizarra")}
+        </button>
+      )}
+      {!cols && onMindMap && (
+        <button
+          type="button"
+          className={row}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            const r = await onMindMap().catch(() => ({ error: t("Inténtalo de nuevo"), src: undefined }));
+            setBusy(false);
+            if (r.src) putUnder({ type: "image", attrs: { src: r.src } });
+            onDone();
+            if (r.error) void ask.alert(r.error);
+          }}
+        >
+          <span className={ic}>{busy ? <span className="block size-3 animate-spin rounded-full border-2 border-ink/20 border-t-ink/70" /> : "⌘"}</span>
+          {t("Mapa mental (IA)")}
+        </button>
+      )}
+      {!cols && (
+        <button
+          type="button"
+          className={row}
+          onClick={() => {
+            putUnder({ type: "table", content: [0, 1, 2].map((r) => ({ type: "tableRow", content: [0, 1, 2].map(() => ({ type: r ? "tableCell" : "tableHeader", content: [{ type: "paragraph" }] })) })) });
+            onDone();
+          }}
+        >
+          <span className={ic}>▦</span>
+          {t("Tabla")}
+        </button>
+      )}
       {!cols ? (
         <button type="button" className={row} onClick={() => setCols(true)}>
           <span className={ic}>▥</span>

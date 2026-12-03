@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardSvg, cleanShapes, paintOf, shapeSvg, snapBox } from "./whiteboard";
+import { boardSvg, cleanShapes, paintOf, shapeSvg, snapBox, snapResize } from "./whiteboard";
 
 describe("whiteboard", () => {
   it("keeps valid shapes, clamps points, drops junk", () => {
@@ -57,5 +57,14 @@ describe("snapBox", () => {
   it("leaves it alone when nothing is near", () => {
     const r = snapBox({ x0: 400, y0: 400, x1: 450, y1: 450 }, [other], 6);
     expect(r).toEqual({ dx: 0, dy: 0, guides: { x: [], y: [] } });
+  });
+});
+
+describe("snapResize", () => {
+  it("matches a neighbour's width and edge", () => {
+    const r = snapResize({ x0: 0, y0: 0, x1: 90, y1: 50 }, [97, 53], [{ x0: 300, y0: 0, x1: 400, y1: 300 }], 8);
+    expect(r.to).toEqual([100, 53]);
+    const e = snapResize({ x0: 0, y0: 0, x1: 90, y1: 50 }, [295, 60], [{ x0: 300, y0: 0, x1: 400, y1: 300 }], 8);
+    expect(e.to[0]).toBe(300);
   });
 });
