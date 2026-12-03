@@ -41,7 +41,7 @@ export async function QuizPage({ back, crumbs, children }: { bg?: string; back?:
             <span className="grid size-6 place-items-center rounded-full bg-[#e03e3e]">
               <TargetIcon size={15} />
             </span>
-            {t("Examen")}
+            {t("Test")}
           </Link>
           <Wardrobe pop />
         </header>

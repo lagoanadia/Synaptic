@@ -40,7 +40,7 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
   }, [menu]);
   async function deleteBubble(folderId: string, unit: { id: string; name: string }) {
     setMenu(null);
-    if (!(await ask.confirm(t("¿Eliminar la burbuja {0}? Se borran sus exámenes y su mapa; podrás volver a añadirla desde su columna.", { 0: unit.name }), { danger: true, ok: t("Eliminar") }))) return;
+    if (!(await ask.confirm(t("¿Eliminar la burbuja {0}? Se borran sus tests y su mapa; podrás volver a añadirla desde su columna.", { 0: unit.name }), { danger: true, ok: t("Eliminar") }))) return;
     await removeUnitBubble(folderId, unit.id);
     if (unitId === unit.id) router.push(`/review?pursuit=${folderId}`);
     else router.refresh();
@@ -118,8 +118,8 @@ export function ReviewMenu({ folders, pursuitId, unitId }: { folders: MenuFolder
             <button
               type="button"
               role="menuitem"
-              title={t("Reiniciar exámenes")}
-              aria-label={t("Reiniciar exámenes")}
+              title={t("Reiniciar tests")}
+              aria-label={t("Reiniciar tests")}
               onClick={() => { setPicker({ pursuitId: menu.folderId, unitId: menu.unit.id }); setMenu(null); }}
               className="grid size-10 place-items-center rounded-full hover:bg-[#33333b]"
             >

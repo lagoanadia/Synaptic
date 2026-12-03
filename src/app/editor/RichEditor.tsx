@@ -4,7 +4,7 @@ import { ask } from "@/app/ui/PopupHost";
 import { useT } from "@/app/LangProvider";
 import type { T } from "@/lib/i18n";
 import { ArrowDown, CardsIcon, CheckIcon, ImageIcon, LinkIcon, MapIcon, QuoteIcon, TrashIcon, XIcon } from "@/app/icons";
-import { BlockMoves, blockAt, deleteBlock, dropBlock, endDrag, moveBlock, startDrag } from "./blocks";
+import { BlockMoves, blockAt, deleteBlock, draggingBlock, dropBlock, endDrag, moveBlock, startDrag } from "./blocks";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor, type JSONContent } from "@tiptap/react";
@@ -320,6 +320,38 @@ export function RichEditor({
     },
     onSelectionUpdate: ({ editor }) => refreshRef.current(editor),
   });
+  // While dragging a block (or an image, a board…): near the top or bottom
+  // of the window the page scrolls, faster the closer you get; and a drop
+  // outside the text never makes the browser open what was dragged (that
+  // asked to leave the app).
+  useEffect(() => {
+    if (!editor) return;
+    const scroller = (): HTMLElement | Window => {
+      for (let el = editor.view.dom.parentElement; el; el = el.parentElement) {
+        const o = getComputedStyle(el).overflowY;
+        if ((o === "auto" || o === "scroll") && el.scrollHeight > el.clientHeight) return el;
+      }
+      return window;
+    };
+    const active = () => draggingBlock() || !!editor.view.dragging;
+    const over = (e: DragEvent) => {
+      if (!active()) return;
+      const edge = 90;
+      const y = e.clientY;
+      const step = y < edge ? -Math.ceil(((edge - y) / edge) * 28) : y > window.innerHeight - edge ? Math.ceil(((y - (window.innerHeight - edge)) / edge) * 28) : 0;
+      if (step) scroller().scrollBy({ top: step });
+    };
+    const drop = (e: DragEvent) => {
+      if (!e.defaultPrevented && (active() || !(e.target as HTMLElement)?.closest?.("input, textarea"))) e.preventDefault();
+      endDrag();
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, [editor]);
   const editorInstance = useRef<Editor | null>(null);
   useEffect(() => {
     editorInstance.current = editor;
@@ -690,6 +722,7 @@ function Toolbar({
         <Item on={s.callout} icon={<QuoteIcon size={13} />} label={t("Aviso")} onClick={() => c().toggleBlockquote().run()} />
         <Item on={s.code} icon="</>" label={t("Bloque de código")} onClick={() => c().toggleCodeBlock().run()} />
         <Item on={s.table} icon="▦" label={t("Tabla")} onClick={() => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
+        <Item icon="—" label={t("Divisor")} onClick={() => c().setHorizontalRule().run()} />
         {(onImage || onBoard || onMindMap) && <div className="px-2.5 pt-1.5 pb-0.5 text-[11px] font-semibold text-ink-faint">{t("Medios")}</div>}
         {onImage && <Item icon={<ImageIcon />} label={pdf ? t("Imagen o PDF") : t("Imagen")} onClick={onImage} />}
         {onBoard && <Item icon="✎" label={t("Pizarra")} onClick={onBoard} />}
@@ -772,14 +805,15 @@ const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 
 function slashItems(t: T, images: boolean, boards = false, pdfs = false): SlashItem[] {
   return [
-    { label: t("Título"), icon: "H1", run: (c) => c.setHeading({ level: 1 }).run() },
-    { label: t("Subtítulo"), icon: "H2", run: (c) => c.setHeading({ level: 2 }).run() },
-    { label: t("Apartado"), icon: "H3", run: (c) => c.setHeading({ level: 3 }).run() },
+    { label: t("Título 1"), icon: "H1", run: (c) => c.setHeading({ level: 1 }).run() },
+    { label: t("Título 2"), icon: "H2", run: (c) => c.setHeading({ level: 2 }).run() },
+    { label: t("Título 3"), icon: "H3", run: (c) => c.setHeading({ level: 3 }).run() },
     { label: t("Lista"), icon: "•", run: (c) => c.toggleBulletList().run() },
     { label: t("Lista numerada"), icon: "1.", run: (c) => c.toggleOrderedList().run() },
     { label: t("Aviso"), icon: <QuoteIcon />, run: (c) => c.toggleBlockquote().run() },
-    { label: t("Código"), icon: "</>", run: (c) => c.toggleCodeBlock().run() },
+    { label: t("Bloque de código"), icon: "</>", run: (c) => c.toggleCodeBlock().run() },
     { label: t("Tabla"), icon: "▦", run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    { label: t("Divisor"), icon: "—", run: (c) => c.setHorizontalRule().run() },
     ...(images ? [{ label: t("Imagen"), icon: <ImageIcon />, run: (c: Chain) => c.run(), image: true }] : []),
     ...(boards ? [{ label: t("Pizarra"), icon: "✎", run: (c: Chain) => c.run(), board: true }] : []),
     ...(pdfs ? [{ label: "PDF", icon: "📄", run: (c: Chain) => c.run(), image: true }] : []),
@@ -847,7 +881,7 @@ function SelectionBar({
     }),
   });
   const c = () => editor.chain().focus();
-  const KIND_LABEL: Record<string, string> = { text: t("Texto"), h1: t("Título 1"), h2: t("Título 2"), h3: t("Título 3"), bullet: t("Lista"), numbered: t("Lista numerada"), callout: t("Aviso"), code: t("Código") };
+  const KIND_LABEL: Record<string, string> = { text: t("Texto"), h1: t("Título 1"), h2: t("Título 2"), h3: t("Título 3"), bullet: t("Lista"), numbered: t("Lista numerada"), callout: t("Aviso"), code: t("Bloque de código") };
   async function go(fn: () => Promise<{ error: string | null; href?: string }>, ok: string) {
     setBusy(true);
     setOut(null);
@@ -925,8 +959,8 @@ function SelectionBar({
           <>
             <div className="my-1 h-px bg-border-subtle" />
             {onMindMap && (
-              <button type="button" disabled={busy} onClick={() => go(async () => ({ error: await onMindMap() }), t("Mapa de ideas añadido debajo"))} className={row}>
-                <span className="grid w-[15px] place-items-center text-[13px]">⌘</span> {t("Mapa de ideas de la selección")}
+              <button type="button" disabled={busy} onClick={() => go(async () => ({ error: await onMindMap() }), t("Mapa mental añadido debajo"))} className={row}>
+                <span className="grid w-[15px] place-items-center text-[13px]">⌘</span> {t("Mapa mental de la selección")}
               </button>
             )}
             {onCard && (
@@ -1095,7 +1129,7 @@ const KINDS: { kind: BlockKind; label: string; icon: React.ReactNode }[] = [
   { kind: "bullet", label: "Lista", icon: "•" },
   { kind: "numbered", label: "Lista numerada", icon: "1." },
   { kind: "callout", label: "Aviso", icon: <QuoteIcon size={13} /> },
-  { kind: "code", label: "Código", icon: "</>" },
+  { kind: "code", label: "Bloque de código", icon: "</>" },
 ];
 function BlockMenu({
   editor,
@@ -1236,6 +1270,19 @@ function BlockMenu({
         >
           <span className={ic}>▦</span>
           {t("Tabla")}
+        </button>
+      )}
+      {!cols && (
+        <button
+          type="button"
+          className={row}
+          onClick={() => {
+            putUnder({ type: "horizontalRule" });
+            onDone();
+          }}
+        >
+          <span className={ic}>—</span>
+          {t("Divisor")}
         </button>
       )}
       {!cols ? (

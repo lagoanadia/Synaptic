@@ -1746,7 +1746,7 @@ export async function makePageQuiz(pursuitId: string, dumpId: string): Promise<{
   const limited = await budget.check();
   if (limited) return { error: limited };
   const questions = await writeConceptQuiz({ title: title ?? t("esta página"), explanation: body.slice(0, 2500), excerpt: null }, [], body, "Español", 8);
-  if (questions.length < 3) return { error: t("No he podido escribir el examen — inténtalo de nuevo") };
+  if (questions.length < 3) return { error: t("No he podido escribir el test — inténtalo de nuevo") };
   await budget.charge();
   return { error: null, questions };
 }

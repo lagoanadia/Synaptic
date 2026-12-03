@@ -148,8 +148,9 @@ export function ExportPdfDialog({ title, content, onClose, info }: { title: stri
             <div className="flex flex-col gap-2">
               <label className="flex items-center justify-between">
                 <span className="text-xs font-semibold tracking-wide text-ink-faint uppercase">{t("Portada")}</span>
-                <button type="button" role="switch" aria-checked={cp.on} aria-label={t("Portada")} onClick={() => setC({ on: !cp.on })} className={`relative h-5 w-9 rounded-full transition-colors ${cp.on ? "bg-[#2383e2]" : "bg-chip"}`}>
-                  <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${cp.on ? "left-[18px]" : "left-0.5"}`} />
+                <button type="button" role="switch" aria-checked={cp.on} aria-label={t("Portada")} onClick={() => setC({ on: !cp.on })} className={`relative h-6 w-11 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_rgba(0,0,0,.08)] transition-colors ${cp.on ? "bg-[#2383e2]" : "bg-[#8f8d88]"}`}>
+                  {/* Always a white knob (bg-white turns dark in dark mode). */}
+                  <span className={`absolute top-[3px] size-[18px] rounded-full bg-[#fff] shadow-[0_1px_3px_rgba(0,0,0,.35)] transition-[left] ${cp.on ? "left-[23px]" : "left-[3px]"}`} />
                 </button>
               </label>
               {cp.on && (

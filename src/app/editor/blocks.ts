@@ -78,6 +78,9 @@ export function endDrag() {
   dragged = null;
 }
 
+// A block from the handle is being dragged right now.
+export const draggingBlock = () => dragged !== null;
+
 // For editorProps.handleDrop: true when it was a block drag (handled).
 export function dropBlock(view: EditorView, e: DragEvent): boolean {
   const from = dragged;

@@ -67,7 +67,7 @@ export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: 
   }, [menu]);
   const resetExams = async (u: PathUnit) => {
     setMenu(null);
-    if (await ask.confirm(t("¿Reiniciar los exámenes de {0}? Todos sus conceptos vuelven a empezar.", { 0: u.label }), { danger: true, ok: t("Reiniciar") })) run(u, () => resetUnitExams(p.id, u.id));
+    if (await ask.confirm(t("¿Reiniciar los tests de {0}? Todos sus conceptos vuelven a empezar.", { 0: u.label }), { danger: true, ok: t("Reiniciar") })) run(u, () => resetUnitExams(p.id, u.id));
   };
   const takeOff = async (u: PathUnit) => {
     setMenu(null);
@@ -122,7 +122,7 @@ export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: 
                 type="button"
                 disabled={busy === u.id}
                 onClick={() => mark(u, !u.marked)}
-                title={u.marked ? t("Quitar la marca") : t("Ya hice el examen de {0}: cuenta como completa", { 0: u.label })}
+                title={u.marked ? t("Quitar la marca") : t("Ya hice el test de {0}: cuenta como completa", { 0: u.label })}
                 className="mx-auto mt-1 block rounded-full border border-border-subtle px-2 py-0.5 text-[10px] font-medium text-ink-muted hover:bg-chip hover:text-ink focus-visible:opacity-100 disabled:opacity-50 md:opacity-0 md:group-hover:opacity-100"
               >
                 {u.marked ? t("Quitar la marca") : t("Marcar completa")}
@@ -142,7 +142,7 @@ export function PathCard({ path: p, link = false }: { path: SubjectPath; link?: 
               </button>
             )}
             <button type="button" role="menuitem" onClick={() => void resetExams(menu.u)} className="rounded-md px-2.5 py-1.5 text-left hover:bg-chip">
-              {t("Reiniciar exámenes")}
+              {t("Reiniciar tests")}
             </button>
             <button type="button" role="menuitem" onClick={() => void takeOff(menu.u)} className="rounded-md px-2.5 py-1.5 text-left text-red-600 hover:bg-chip">
               {t("Quitar del mapa")}

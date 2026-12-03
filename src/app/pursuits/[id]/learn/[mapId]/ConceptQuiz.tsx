@@ -146,7 +146,7 @@ export function ConceptQuiz({
 
   if (!questions) {
     return (
-      <section className={card} aria-label={t("Examen")}>
+      <section className={card} aria-label={t("Test")}>
         <div className="flex flex-wrap gap-2">
           <button
             ref={startRef}
@@ -155,7 +155,7 @@ export function ConceptQuiz({
             disabled={loading}
             className="rounded-full bg-tile-sky px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
           >
-            {loading ? t("Escribiendo tu examen…") : t("Ponme un examen")} <kbd className="ml-1 text-xs opacity-70">q</kbd>
+            {loading ? t("Escribiendo tu test…") : t("Ponme un test")} <kbd className="ml-1 text-xs opacity-70">q</kbd>
           </button>
           <button type="button" onClick={onDontKnow} className="rounded-full px-4 py-2.5 text-sm text-ink-muted hover:bg-chip">
             {t("No lo sé")}
@@ -198,7 +198,7 @@ export function ConceptQuiz({
     }`;
 
   return (
-    <section className={card} aria-label={t("Examen")}>
+    <section className={card} aria-label={t("Test")}>
       <div className="flex gap-1" aria-label={t("Pregunta {0} de {1}", { 0: i + 1, 1: questions.length })}>
         {questions.map((_, k) => (
           <span
@@ -453,7 +453,7 @@ function Results({
       : t("Has acertado {0} de {1}. Mira en qué fallaste antes de seguir.", { 0: correct, 1: total });
 
   return (
-    <section className="flex flex-col gap-5 rounded-lg border border-border-subtle bg-white p-5" aria-label={t("Resultado del examen")} style={{ animation: "pop-in .3s ease-out" }}>
+    <section className="flex flex-col gap-5 rounded-lg border border-border-subtle bg-white p-5" aria-label={t("Resultado del test")} style={{ animation: "pop-in .3s ease-out" }}>
       <div className="flex items-center gap-5">
         <div className="relative grid size-[88px] shrink-0 place-items-center">
           <svg width="88" height="88" viewBox="0 0 88 88" className="absolute inset-0 -rotate-90" aria-hidden>
@@ -560,7 +560,7 @@ function Results({
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button type="button" onClick={onRetry} disabled={loading} className="rounded-full px-4 py-2.5 text-sm font-semibold text-ink-muted hover:bg-chip hover:text-ink disabled:opacity-50">
-          {loading ? t("Escribiendo…") : t("Otro examen")}
+          {loading ? t("Escribiendo…") : t("Otro test")}
         </button>
         {reviewHref && (
           <Link href={reviewHref} className="rounded-full bg-[#fdebec] px-4 py-2.5 text-sm font-bold text-[#c53030] hover:brightness-95 dark:bg-[#3d2629] dark:text-[#ff9b94]">

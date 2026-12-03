@@ -54,7 +54,7 @@ export default async function MissesPage() {
                 </div>
                 {left ? (
                   <Link href={`/review?fallos=${s.id}`} className="self-start rounded-full bg-[#e16259] px-4 py-2 text-sm font-bold text-white hover:brightness-95">
-                    ▶ {t("Examen de fallos")}
+                    ▶ {t("Entrenar fallos")}
                   </Link>
                 ) : (
                   <span className="text-sm text-ink-muted">{t("Sin fallos pendientes 🎉")}</span>

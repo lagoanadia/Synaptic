@@ -125,7 +125,7 @@ export async function makeConceptQuiz(conceptId: string): Promise<Result<{ quest
     select: { title: true, explanation: true },
   });
   const questions = await writeConceptQuiz(concept, inside, concept.map.sourceText, concept.map.language);
-  if (questions.length < 3) return { error: t("No he podido escribir el examen — inténtalo de nuevo") };
+  if (questions.length < 3) return { error: t("No he podido escribir el test — inténtalo de nuevo") };
   await budget.charge();
   return { error: null, questions };
 }
