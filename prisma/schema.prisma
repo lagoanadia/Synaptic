@@ -548,6 +548,8 @@ enum ConceptStatus {
 }
 
 model ConceptMap {
+  // When it was last cleaned with the concept criteria (lib/autoMap pruneMaps).
+  prunedAt   DateTime?
   id         String   @id @default(cuid())
   title      String
   // "text" | "pdf" | "notes" | "repo" — where the material came from.

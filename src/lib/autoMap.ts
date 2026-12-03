@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { aiBudget } from "@/lib/access";
 import { termFromTitle } from "@/lib/terms";
-import { MAX_SOURCE_CHARS, breakDown, explainTerm, newConcepts } from "@/lib/internalizeAi";
+import { MAX_SOURCE_CHARS, breakDown, explainTerm, newConcepts, pruneConcepts } from "@/lib/internalizeAi";
 
 // Below this much new text, a save doesn't touch the map (no AI call for
 // fixing a typo).
@@ -264,4 +264,54 @@ export async function tidyUnitlessMaps(pursuitId: string): Promise<void> {
   const moved = await prisma.concept.findMany({ where: { map: { pursuitId }, parentId: { not: null } }, select: { id: true, mapId: true, parent: { select: { mapId: true } } } });
   const orphans = moved.filter((c) => c.parent && c.parent.mapId !== c.mapId).map((c) => c.id);
   if (orphans.length) await prisma.concept.updateMany({ where: { id: { in: orphans } }, data: { parentId: null, depth: 0 } });
+}
+
+// Maps made before the concept criteria were strict get cleaned once: the
+// AI keeps the real concepts, drops steps / list items / everyday words
+// (only ones never studied, so no progress is lost) and adds the grouping
+// concept those steps belonged to. A few maps per visit, in the background.
+export async function pruneMaps(userId: string, pursuitIds: string[], perVisit = 3): Promise<void> {
+  if (!pursuitIds.length) return;
+  const maps = await prisma.conceptMap.findMany({
+    where: { pursuitId: { in: pursuitIds }, sourceKind: "auto", prunedAt: null, pursuit: { OR: [{ ownerId: userId }, { members: { some: { userId } } }] } },
+    orderBy: { createdAt: "asc" },
+    take: perVisit,
+    select: { id: true, pursuitId: true, unitId: true, language: true, sourceText: true },
+  });
+  for (const m of maps) await pruneMap(userId, m).catch(() => {});
+}
+
+async function pruneMap(userId: string, m: { id: string; pursuitId: string; unitId: string | null; language: string; sourceText: string }) {
+  // Claim it, so two visits at once don't clean it twice.
+  const claimed = await prisma.conceptMap.updateMany({ where: { id: m.id, prunedAt: null }, data: { prunedAt: new Date() } });
+  if (!claimed.count) return;
+  const concepts = await prisma.concept.findMany({ where: { mapId: m.id }, orderBy: { order: "asc" }, select: { id: true, title: true, summary: true, status: true, order: true } });
+  // Small maps are fine as they are.
+  if (concepts.length <= 6) return;
+  const owner = await prisma.pursuit.findUnique({ where: { id: m.pursuitId }, select: { owner: { select: { email: true } } } });
+  const budget = await aiBudget(userId, owner?.owner.email);
+  const release = () => prisma.conceptMap.update({ where: { id: m.id }, data: { prunedAt: null } });
+  if (await budget.check()) return void (await release());
+  const fresh = await unitSource(m.pursuitId, m.unitId);
+  const source = fresh.length >= 200 ? fresh : m.sourceText;
+  const r = await pruneConcepts(concepts, source, m.language || "Español");
+  // The AI didn't answer: try again on a later visit.
+  if (!r) return void (await release());
+  await budget.charge();
+  const keep = new Set(r.keep);
+  // An answer that would leave almost nothing is a misread: leave the map be.
+  if (keep.size + r.add.length < 3) return;
+  const drop = concepts.filter((c, i) => !keep.has(i) && c.status === "NEW").map((c) => c.id);
+  const existing = new Set(concepts.map((c) => c.title.toLowerCase()));
+  const add = r.add.filter((c) => !existing.has(c.title.toLowerCase()));
+  let order = Math.max(0, ...concepts.map((c) => c.order)) + 1;
+  await prisma.$transaction([
+    // Children of a dropped concept move up instead of going with it.
+    prisma.concept.updateMany({ where: { parentId: { in: drop }, id: { notIn: drop } }, data: { parentId: null, depth: 0 } }),
+    prisma.concept.deleteMany({ where: { id: { in: drop } } }),
+    ...add.map((c) =>
+      prisma.concept.create({ data: { mapId: m.id, order: order++, title: c.title, term: c.term, summary: c.summary, explanation: c.explanation, excerpt: c.excerpt, excerptFrom: c.excerptFrom } }),
+    ),
+  ]);
+  revalidatePath(`/pursuits/${m.pursuitId}`);
 }

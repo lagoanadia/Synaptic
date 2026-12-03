@@ -265,3 +265,41 @@ ${source.slice(0, 30000)}`,
   );
   return readConcepts(data, source)[0] ?? null;
 }
+
+// Cleaning an old map with today's criteria: which of its concepts are key
+// (by number), and the grouping concepts that are missing (a heading whose
+// steps were taken as separate concepts → one concept for the whole).
+export async function pruneConcepts(
+  concepts: { title: string; summary: string }[],
+  source: string,
+  language: string,
+): Promise<{ keep: number[]; add: DraftConcept[] } | null> {
+  const data = obj(
+    await askJson(
+      `A student's concept map was made with loose criteria and has too many concepts. Clean it with these criteria.
+
+${CRITERIA}
+
+The map's concepts, numbered:
+${concepts.map((c, i) => `${i + 1}. ${c.title} — ${c.summary}`).join("\n")}
+
+1. "keep": the numbers of the concepts that ARE real concepts by the criteria. Drop steps, parts, items of a list, everyday words, values and examples.
+2. "add": the grouping concepts that are missing — when several dropped ones are the steps/parts of something the notes name (a heading), that whole thing as ONE concept (0-5; none is fine). Not if it's already kept.
+
+${RULES(language)}
+
+Respond with ONLY JSON:
+{"keep": [1, 3], "add": [{"key": "short-id", "title": "...", "term": "the exact heading or word as written in the SOURCE", "summary": "one sentence", "explanation": "...", "excerpt": "verbatim or null", "excerpt_from": "... or null"}]}
+
+SOURCE:
+${source}`,
+      { maxTokens: 6000 },
+    ),
+  );
+  if (!data || !Array.isArray(data.keep)) return null;
+  const keep = arr(data.keep)
+    .map((n) => (typeof n === "number" ? n : Number(n)) - 1)
+    .filter((n) => Number.isInteger(n) && n >= 0 && n < concepts.length);
+  const add = readConcepts({ concepts: data.add }, source).slice(0, 5);
+  return { keep, add };
+}

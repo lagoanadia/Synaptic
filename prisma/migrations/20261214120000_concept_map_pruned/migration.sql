@@ -1,0 +1,1 @@
+ALTER TABLE "ConceptMap" ADD COLUMN "prunedAt" TIMESTAMP(3);

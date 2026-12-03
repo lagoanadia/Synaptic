@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { pruneMaps } from "@/lib/autoMap";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
@@ -53,6 +55,8 @@ export default async function QuizSubjectPage({ params }: { params: Promise<{ pu
   const withPages = units.filter((u) => u.pages.length);
   const featured = withPages.length ? withPages.reduce((a, b) => (b.latest > a.latest ? b : a)).id : (units[0]?.id ?? null);
   const back = `/review/s/${pursuitId}`;
+  // Maps made before the concept criteria: cleaned once, in the background.
+  after(() => pruneMaps(userId, [pursuitId]).catch(() => {}));
 
   return (
     <QuizPage bg={folder.color} back="/review" crumbs={[{ label: "Quiz", href: "/review" }, { label: folder.title }]}>

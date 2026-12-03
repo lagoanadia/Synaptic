@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { pruneMaps } from "@/lib/autoMap";
 import { shortMapTitle } from "@/lib/text";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -51,6 +53,9 @@ export default async function ConceptMapPage({
     },
   });
   if (!map) notFound();
+  // Cleaned once with the concept criteria, in the background.
+  const userId = session.user.id;
+  after(() => pruneMaps(userId, [pursuitId], 1).catch(() => {}));
 
   const concepts = map.concepts.map((k) => ({ ...k, status: k.status as Status }));
   const links = map.concepts.flatMap((k) => k.linksOut.map((l) => ({ fromId: k.id, toId: l.toId })));

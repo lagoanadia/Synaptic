@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { pruneMaps } from "@/lib/autoMap";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -24,6 +26,8 @@ export default async function ReviewMapPage() {
     orderBy: [{ section: { order: "asc" } }, { createdAt: "asc" }],
     select: { id: true, title: true, cover: true },
   });
+  // Maps made before the concept criteria: cleaned once, in the background.
+  after(() => pruneMaps(userId, folders.map((f) => f.id)).catch(() => {}));
   const now = new Date().getTime();
   const subjects = (
     await Promise.all(

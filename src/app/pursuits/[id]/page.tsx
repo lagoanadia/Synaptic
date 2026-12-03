@@ -26,7 +26,7 @@ import { folderBlocks } from "@/lib/blocks";
 import { folderColor, folderCover } from "@/lib/covers";
 import { folderPath } from "@/lib/blockData";
 import { PathCard } from "@/app/pursuits/s/[sectionId]/NotebookMap";
-import { backfillMaps, tidyUnitlessMaps } from "@/lib/autoMap";
+import { backfillMaps, pruneMaps, tidyUnitlessMaps } from "@/lib/autoMap";
 import { after } from "next/server";
 import { Folder } from "@/app/Covers";
 import { FolderBlocks } from "./FolderBlocks";
@@ -339,7 +339,7 @@ export default async function PursuitPage({
       );
     else if (b.type === "map") {
       // Units with notes from before maps made themselves get theirs now.
-      if (study) after(() => backfillMaps(session.user.id, pursuit.id).catch(() => {}));
+      if (study) after(() => backfillMaps(session.user.id, pursuit.id).then(() => pruneMaps(session.user.id, [pursuit.id])).catch(() => {}));
       if (grouped) await tidyUnitlessMaps(pursuit.id);
       const path = await folderPath(pursuit.id);
       content[b.id] = (
