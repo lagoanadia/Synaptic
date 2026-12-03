@@ -311,6 +311,23 @@ export function scaleShape(s: Shape, o: Pt, kx: number, ky: number): Shape {
   return { ...s, a: f(s.a), b: f(s.b) };
 }
 
+// What sits inside a box or circle while it's resized: it keeps its place
+// in the box, and a text's letters shrink to fit a smaller box and grow
+// back with a bigger one (always fitting).
+export function fitInBox(s: Shape, from: Box, to: Box): Shape {
+  const kx = (to.x1 - to.x0) / Math.max(1, from.x1 - from.x0);
+  const ky = (to.y1 - to.y0) / Math.max(1, from.y1 - from.y0);
+  const f = ([x, y]: Pt): Pt => clampPt([Math.round(to.x0 + (x - from.x0) * kx), Math.round(to.y0 + (y - from.y0) * ky)]);
+  if (s.t !== "text") return s.t === "pen" ? { ...s, p: s.p.map(f) } : { ...s, a: f(s.a), b: f(s.b) };
+  const own = s.fs ?? 20;
+  const len = Math.max(1, s.s.length);
+  const fits = Math.min((to.x1 - to.x0 - 12) / (len * 0.56), (to.y1 - to.y0 - 6) / 1.25);
+  // A bigger box lets the letters grow with it again (still fitting).
+  const grown = kx > 1 && ky > 1 ? own * Math.min(kx, ky) : own;
+  const fs = Math.max(MIN_FONT, Math.min(MAX_FONT, grown, Math.floor(fits)));
+  return { ...s, a: f(s.a), ...(fs !== 20 ? { fs } : { fs: undefined }) };
+}
+
 // Drag the bottom-right corner of its box to `to`: boxes and circles
 // stretch, a line moves its far end, pen strokes scale.
 export function resizeShape(s: Shape, to: Pt): Shape {

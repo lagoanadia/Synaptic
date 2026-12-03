@@ -4,7 +4,7 @@ import { useT } from "@/app/LangProvider";
 import { useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import Image from "@tiptap/extension-image";
-import { BOARD_COLORS, FONT_SIZES, colorOf, paintOf, snapBox as alignBox, snapResize, scaleShape, type Box, type Color, type Fill, type Guides, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
+import { BOARD_COLORS, FONT_SIZES, colorOf, paintOf, snapBox as alignBox, snapResize, scaleShape, fitInBox, type Box, type Color, type Fill, type Guides, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
 import { saveBoard } from "@/app/pursuits/[id]/boards";
 
 type Tool = "select" | "pen" | "line" | "arrow" | "rect" | "ellipse" | "text";
@@ -392,7 +392,8 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
     const b = shapeBox(moving.live);
     return [b.x0 - a.x0, b.y0 - a.y0];
   })();
-  const shown = moving && selected !== null ? visible.map((sh, i) => (i === selected ? moving.live : moving.riders?.includes(i) ? moveShape(sh, riderShift[0], riderShift[1], true) : sh)) : manyMove ? visible.map((sh, i) => (many.includes(i) ? moveShape(sh, manyMove.dx, manyMove.dy, true) : sh)) : manyResize ? visible.map((sh, i) => (many.includes(i) ? scaleShape(sh, [manyResize.box.x0, manyResize.box.y0], manyResize.kx, manyResize.ky) : sh)) : visible;
+  const rider = (sh: Shape) => (moving?.kind === "resize" ? fitInBox(sh, shapeBox(moving.orig), shapeBox(moving.live)) : moveShape(sh, riderShift[0], riderShift[1], true));
+  const shown = moving && selected !== null ? visible.map((sh, i) => (i === selected ? moving.live : moving.riders?.includes(i) ? rider(sh) : sh)) : manyMove ? visible.map((sh, i) => (many.includes(i) ? moveShape(sh, manyMove.dx, manyMove.dy, true) : sh)) : manyResize ? visible.map((sh, i) => (many.includes(i) ? scaleShape(sh, [manyResize.box.x0, manyResize.box.y0], manyResize.kx, manyResize.ky) : sh)) : visible;
   const manyBox = many.length > 1 && many.every((i) => shown[i]) ? many.map((i) => shapeBox(shown[i], shown)).reduce((u, b) => ({ x0: Math.min(u.x0, b.x0), y0: Math.min(u.y0, b.y0), x1: Math.max(u.x1, b.x1), y1: Math.max(u.y1, b.y1) })) : null;
   const grouped = !!manyBox && !!shapes[many[0]]?.g && many.every((i) => shapes[i]?.g === shapes[many[0]].g);
   const all = draft ? [...shown, draft] : shown;
@@ -636,7 +637,16 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
               const b = shapeBox(cur);
               if (cur.t !== "text" && Math.hypot(p[0] - b.x1, p[1] - b.y1) <= 14) {
                 (e.target as Element).setPointerCapture?.(e.pointerId);
-                return setMoving({ kind: "resize", from: p, orig: cur, live: cur });
+                // What's inside a box or circle (its text…) follows the resize.
+                const riders =
+                  cur.t === "rect" || cur.t === "ellipse"
+                    ? shapes.flatMap((sh, j) => {
+                        if (j === selected || sh.t === "line") return [];
+                        const k = shapeBox(sh);
+                        return k.x0 >= b.x0 - 2 && k.x1 <= b.x1 + 2 && k.y0 >= b.y0 - 2 && k.y1 <= b.y1 + 2 ? [j] : [];
+                      })
+                    : [];
+                return setMoving({ kind: "resize", from: p, orig: cur, live: cur, riders });
               }
             }
             const hit = hitShape(shapes, p);
@@ -797,7 +807,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
               list = r.list;
               live = r.line;
             }
-            if (live !== moving.orig) commit(list.map((sh, i) => (i === selected ? live : moving.riders?.includes(i) ? moveShape(sh, riderShift[0], riderShift[1], true) : sh)));
+            if (live !== moving.orig) commit(list.map((sh, i) => (i === selected ? live : moving.riders?.includes(i) ? rider(sh) : sh)));
             setMoving(null);
             return;
           }
