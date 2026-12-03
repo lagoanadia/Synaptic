@@ -461,7 +461,7 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
   const snapBox = snap !== null && shapes[snap] ? shapeBox(shapes[snap]) : null;
 
   if (done && shapes.length) {
-    // Just the drawing, cut to what's drawn, never bigger than drawn.
+    // Just the drawing, cut to what's drawn, at the size it was drawn.
     const b = shapes.map((x) => shapeBox(x, shapes)).reduce((u, k) => ({ x0: Math.min(u.x0, k.x0), y0: Math.min(u.y0, k.y0), x1: Math.max(u.x1, k.x1), y1: Math.max(u.y1, k.y1) }));
     const m = 12;
     const w = Math.round(b.x1 - b.x0 + m * 2);
@@ -473,8 +473,11 @@ function Board({ id, done, setDone }: { id: string; done: boolean; setDone: (v: 
           role="img"
           aria-label={t("Pizarra")}
           onClick={() => setDone(false)}
-          className="block h-auto w-full cursor-pointer"
-          style={{ maxWidth: w, maxHeight: Math.max(BOARD_H, h) }}
+          className="mx-auto block h-auto cursor-pointer"
+          // The same scale as while drawing it: the board's frame (BOARD_W)
+          // fills the width it sits in (a column too), so the drawing takes
+          // its share of that, and never grows past it.
+          style={{ width: `${Math.min(100, (w / BOARD_W) * 100)}%` }}
           dangerouslySetInnerHTML={{ __html: shapes.map((x) => shapeSvg(x, shapes, true)).join("") }}
         />
       </div>
