@@ -105,8 +105,7 @@ export function DraggableMap({
             const dx = p.x - q.x || 0.01;
             const dy = p.y - q.y || 0.01;
             const d2 = Math.max(dx * dx + dy * dy, 400);
-            // Apart, and a hard push when two dots (or their names) would overlap.
-            const f = ((7000 + (d2 < 48 * 48 ? 30000 : 0)) / d2) * a;
+            const f = (7000 / d2) * a;
             const d = Math.sqrt(d2);
             p.vx += (dx / d) * f;
             p.vy += (dy / d) * f;
@@ -224,13 +223,7 @@ export function DraggableMap({
             if (!p || !q) return null;
             const lit = hover === e.from || hover === e.to;
             // Same-topic links are a touch lighter than parent → child.
-            // A soft curve instead of a straight spike: bowed a little to one
-            // side (always the same side, so a hub's lines fan out gently).
-            const mx = (p.x + q.x) / 2;
-            const my = (p.y + q.y) / 2;
-            const bow = 0.18;
-            const d = `M${p.x},${p.y} Q${mx - (q.y - p.y) * bow},${my + (q.x - p.x) * bow} ${q.x},${q.y}`;
-            return <path key={`${e.from}-${e.to}`} d={d} fill="none" strokeLinecap="round" stroke={lit ? color : "#d8d3c9"} strokeWidth={lit ? 1.6 : 1} strokeOpacity={e.tree || lit ? 1 : 0.45} />;
+            return <line key={`${e.from}-${e.to}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={lit ? color : "#d8d3c9"} strokeWidth={lit ? 1.6 : 1} strokeOpacity={e.tree || lit ? 1 : 0.6} />;
           })}
           {nodes.map((n) => {
             const p = snap[n.id];
