@@ -4,6 +4,7 @@ import { useT } from "@/app/LangProvider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { dotState, type MapCluster } from "@/lib/knowledgeMap";
+import { edgeKey, layoutMap } from "@/lib/mapLayout";
 
 type P = { x: number; y: number; vx: number; vy: number; pinned: boolean };
 
@@ -14,8 +15,9 @@ const H = 500;
 
 // One unit's map you can move around (as in the first version): drag a
 // dot, drag the background to pan, wheel to zoom, click a dot to open it.
-// A small hand-rolled force simulation keeps dots apart and linked ones
-// close. Dots: hollow = to learn, filled = known, faded = slipping.
+// The dots sit in a tidy tree layout (lib/mapLayout), joined by soft
+// curves; links across the tree are faint until you hover a dot.
+// Dots: hollow = to learn, filled = known, faded = slipping.
 export function DraggableMap({
   cluster,
   currentId,
@@ -30,7 +32,6 @@ export function DraggableMap({
   const router = useRouter();
   const nodes = cluster.nodes;
   const pos = useRef(new Map<string, P>());
-  const alpha = useRef(1);
   const [snap, setSnap] = useState<Record<string, { x: number; y: number }>>({});
   const [hover, setHover] = useState<string | null>(null);
   // null = fitted to the graph automatically; set once you pan or zoom.
@@ -70,83 +71,19 @@ export function DraggableMap({
     return out;
   }, [nodes]);
 
-  // New dots start on a spiral (near their parent if it's placed) and the
-  // simulation warms up again.
+  // Tidy layout: each group of connected concepts as a tree (levels, a
+  // parent over its children), groups side by side, loose ones underneath.
+  // Dragging a dot moves just that dot.
+  const layout = useMemo(
+    () => layoutMap(nodes.map((n) => n.id), edges, Object.fromEntries(nodes.map((n) => [n.id, n.parentId]))),
+    [nodes, edges],
+  );
   useEffect(() => {
     const m = pos.current;
-    nodes.forEach((n, i) => {
-      if (m.has(n.id)) return;
-      const parent = n.parentId ? m.get(n.parentId) : undefined;
-      const a = i * 2.39996;
-      const r = 30 + 14 * Math.sqrt(i);
-      m.set(n.id, {
-        x: parent ? parent.x + Math.cos(a) * 50 : W / 2 + Math.cos(a) * r * 1.3,
-        y: parent ? parent.y + Math.sin(a) * 50 : H / 2 + Math.sin(a) * r,
-        vx: 0,
-        vy: 0,
-        pinned: false,
-      });
-    });
-    for (const id of [...m.keys()]) if (!nodes.some((n) => n.id === id)) m.delete(id);
-    alpha.current = 1;
-  }, [nodes]);
-
-  useEffect(() => {
-    let raf = 0;
-    const step = () => {
-      const m = pos.current;
-      if (alpha.current > 0.02) {
-        const list = [...m.entries()];
-        const a = alpha.current;
-        for (let i = 0; i < list.length; i++) {
-          const p = list[i][1];
-          for (let j = i + 1; j < list.length; j++) {
-            const q = list[j][1];
-            const dx = p.x - q.x || 0.01;
-            const dy = p.y - q.y || 0.01;
-            const d2 = Math.max(dx * dx + dy * dy, 400);
-            const f = (7000 / d2) * a;
-            const d = Math.sqrt(d2);
-            p.vx += (dx / d) * f;
-            p.vy += (dy / d) * f;
-            q.vx -= (dx / d) * f;
-            q.vy -= (dy / d) * f;
-          }
-        }
-        for (const e of edges) {
-          const p = m.get(e.from);
-          const q = m.get(e.to);
-          if (!p || !q) continue;
-          const dx = q.x - p.x;
-          const dy = q.y - p.y;
-          const d = Math.sqrt(dx * dx + dy * dy) || 1;
-          const f = ((d - 150) / d) * 0.04 * a;
-          p.vx += dx * f;
-          p.vy += dy * f;
-          q.vx -= dx * f;
-          q.vy -= dy * f;
-        }
-        for (const [, p] of list) {
-          p.vx += (W / 2 - p.x) * 0.005 * a;
-          p.vy += (H / 2 - p.y) * 0.006 * a;
-          if (p.pinned) {
-            p.vx = 0;
-            p.vy = 0;
-            continue;
-          }
-          p.vx *= 0.82;
-          p.vy *= 0.82;
-          p.x += p.vx;
-          p.y += p.vy;
-        }
-        alpha.current *= 0.985;
-        setSnap(Object.fromEntries(list.map(([id, p]) => [id, { x: p.x, y: p.y }])));
-      }
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [edges]);
+    m.clear();
+    for (const [id, q] of Object.entries(layout.pos)) m.set(id, { x: q.x, y: q.y, vx: 0, vy: 0, pinned: false });
+    setSnap({ ...layout.pos }); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [layout]);
 
   function toGraph(e: React.PointerEvent | React.WheelEvent) {
     const r = svgRef.current!.getBoundingClientRect();
@@ -172,7 +109,7 @@ export function DraggableMap({
       const p = pos.current.get(d.id)!;
       p.x = g.x;
       p.y = g.y;
-      alpha.current = Math.max(alpha.current, 0.3);
+      setSnap((m) => ({ ...m, [d.id!]: { x: g.x, y: g.y } }));
     } else {
       setView({ k: view.k, x: d.vx + (g.sx - d.startX), y: d.vy + (g.sy - d.startY) });
     }
@@ -223,7 +160,11 @@ export function DraggableMap({
             if (!p || !q) return null;
             const lit = hover === e.from || hover === e.to;
             // Same-topic links are a touch lighter than parent → child.
-            return <line key={`${e.from}-${e.to}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={lit ? color : "#d8d3c9"} strokeWidth={lit ? 1.6 : 1} strokeOpacity={e.tree || lit ? 1 : 0.6} />;
+            // Soft curves, not spikes: down from the parent and into the child.
+            const main = layout.tree.has(edgeKey(e.from, e.to));
+            const my = (p.y + q.y) / 2;
+            const d = Math.abs(p.y - q.y) > 8 ? `M${p.x},${p.y} C${p.x},${my} ${q.x},${my} ${q.x},${q.y}` : `M${p.x},${p.y} Q${(p.x + q.x) / 2},${p.y - 40} ${q.x},${q.y}`;
+            return <path key={`${e.from}-${e.to}`} d={d} fill="none" stroke={lit ? color : "#cfc9bd"} strokeWidth={lit ? 1.6 : 1.1} strokeOpacity={lit ? 1 : main ? 0.9 : 0.18} strokeDasharray={main || lit ? undefined : "3 4"} />;
           })}
           {nodes.map((n) => {
             const p = snap[n.id];
