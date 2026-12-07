@@ -213,7 +213,7 @@ function Blocks({ blocks, paragraphClassName }: { blocks: NoteBlock[]; paragraph
             return <hr key={i} className="my-2 border-0 border-t border-border-subtle" />;
           case "columns":
             return (
-              <div key={i} className="grid grid-cols-1 gap-4 md:grid-cols-[repeat(var(--n),minmax(0,1fr))]" style={{ "--n": block.cols.length } as React.CSSProperties}>
+              <div key={i} className="grid grid-cols-1 gap-4 md:[grid-template-columns:var(--t)]" style={{ "--t": block.widths ? block.widths.map((w) => `minmax(0,${w}fr)`).join(" ") : `repeat(${block.cols.length},minmax(0,1fr))` } as React.CSSProperties}>
                 {block.cols.map((col, j) => (
                   <Blocks key={j} blocks={col} paragraphClassName={paragraphClassName} />
                 ))}

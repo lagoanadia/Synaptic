@@ -20,3 +20,15 @@ describe("columns", () => {
     expect(parseNoteBlocks(docToText(doc))[0]).toMatchObject({ type: "columns" });
   });
 });
+
+describe("column widths", () => {
+  const sized = "Antes\n\n:::columns 70:30\nA\n:::|\nB\n:::";
+  it("keep the widths dragged to", () => {
+    const b = parseNoteBlocks(sized)[1];
+    expect(b).toMatchObject({ type: "columns", widths: [70, 30] });
+    expect(docToText(textToDoc(sized))).toBe(sized);
+  });
+  it("ignore widths that don't match the columns", () => {
+    expect(parseNoteBlocks("Antes\n\n:::columns 70:20:10\nA\n:::|\nB\n:::")[1]).not.toHaveProperty("widths");
+  });
+});

@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { COLS_CLOSE, COLS_NEXT, COLS_OPEN, calloutPrefix, parseNoteBlocks, pdfMarker, type InlineNode, type ListBlock, type NoteBlock } from "@/lib/text";
+import { COLS_CLOSE, COLS_NEXT, COLS_OPEN, colsWidths, calloutPrefix, parseNoteBlocks, pdfMarker, type InlineNode, type ListBlock, type NoteBlock } from "@/lib/text";
 
 // Stored text format (lib/text.ts shortcuts) ⇄ the editor's document tree.
 // Storage is unchanged; only editing is visual.
@@ -82,7 +82,7 @@ function blockToNode(b: NoteBlock): JSONContent {
     case "divider":
       return { type: "horizontalRule" };
     case "columns":
-      return { type: "columns", content: b.cols.map((c) => ({ type: "column", content: c.length ? c.map(blockToNode) : [{ type: "paragraph" }] })) };
+      return { type: "columns", ...(b.widths ? { attrs: { w: b.widths.join(":") } } : {}), content: b.cols.map((c) => ({ type: "column", content: c.length ? c.map(blockToNode) : [{ type: "paragraph" }] })) };
   }
 }
 
@@ -193,7 +193,7 @@ function nodeToText(n: JSONContent): string {
     case "horizontalRule":
       return "---";
     case "columns":
-      return [COLS_OPEN, (n.content ?? []).map((col) => blocksToText(col.content ?? [])).join(`\n${COLS_NEXT}\n`), COLS_CLOSE].join("\n");
+      return [colsWidths(n.attrs?.w, n.content?.length ?? 0) ? `${COLS_OPEN} ${String(n.attrs?.w)}` : COLS_OPEN, (n.content ?? []).map((col) => blocksToText(col.content ?? [])).join(`\n${COLS_NEXT}\n`), COLS_CLOSE].join("\n");
     default:
       return inlineToText(n.content);
   }

@@ -85,7 +85,7 @@ export type NoteBlock =
   | { type: "codeBlock"; code: string; language: string }
   // Side-by-side columns, each its own blocks (stored as ":::columns", ":::|"
   // between columns, ":::" at the end).
-  | { type: "columns"; cols: NoteBlock[][] }
+  | { type: "columns"; cols: NoteBlock[][]; widths?: number[] }
   // A dividing line, stored as "---" on its own line.
   | { type: "divider" };
 
@@ -372,10 +372,18 @@ export const COLS_OPEN = ":::columns";
 export const COLS_NEXT = ":::|";
 export const COLS_CLOSE = ":::";
 
+// Widths a student dragged the columns to: ratios like "60:40" after the opening line.
+export const colsWidths = (w: unknown, n: number): number[] | null => {
+  if (typeof w !== "string" || !/^\d{1,3}(:\d{1,3})+$/.test(w)) return null;
+  const r = w.split(":").map(Number);
+  return r.length === n && r.every((x) => x > 0) ? r : null;
+};
+const COLS_OPEN_LINE = /^:::columns(?:\s+(\d{1,3}(?::\d{1,3})+))?$/;
+
 export function parseNoteBlocks(content: string): NoteBlock[] {
   // Columns first: the text around them and inside each one is parsed alone.
   const lines = (content ?? "").split("\n");
-  const open = lines.findIndex((l) => l.trim() === COLS_OPEN);
+  const open = lines.findIndex((l) => COLS_OPEN_LINE.test(l.trim()));
   if (open >= 0) {
     const close = lines.findIndex((l, i) => i > open && l.trim() === COLS_CLOSE);
     const end = close < 0 ? lines.length : close;
@@ -384,9 +392,10 @@ export function parseNoteBlocks(content: string): NoteBlock[] {
       if (l.trim() === COLS_NEXT) cols.push([]);
       else cols[cols.length - 1].push(l);
     }
+    const widths = colsWidths(COLS_OPEN_LINE.exec(lines[open].trim())?.[1], cols.length);
     return [
       ...plainBlocks(lines.slice(0, open).join("\n")),
-      { type: "columns", cols: cols.map((c) => parseNoteBlocks(c.join("\n"))) },
+      { type: "columns", cols: cols.map((c) => parseNoteBlocks(c.join("\n"))), ...(widths ? { widths } : {}) },
       ...parseNoteBlocks(lines.slice(end + 1).join("\n")),
     ];
   }

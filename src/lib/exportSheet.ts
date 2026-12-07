@@ -58,7 +58,7 @@ function block(b: NoteBlock): string {
     case "divider":
       return `<hr class="x-b" style="border:0;border-top:1px solid rgba(13,13,13,.15);margin:14px 0">`;
     case "columns":
-      return `<div class="x-b" style="display:grid;grid-template-columns:repeat(${b.cols.length},minmax(0,1fr));gap:16px">${b.cols.map((c) => `<div>${c.map(block).join("")}</div>`).join("")}</div>`;
+      return `<div class="x-b" style="display:grid;grid-template-columns:${b.widths ? b.widths.map((w) => `minmax(0,${w}fr)`).join(" ") : `repeat(${b.cols.length},minmax(0,1fr))`};gap:16px">${b.cols.map((c) => `<div>${c.map(block).join("")}</div>`).join("")}</div>`;
     default:
       return "type" in b && (b.type === "bulletList" || b.type === "numberedList" || b.type === "letteredList") ? `<div class="x-b-list">${list(b as ListBlock)}</div>` : "";
   }
