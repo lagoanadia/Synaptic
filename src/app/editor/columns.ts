@@ -1,6 +1,6 @@
 import { Node, mergeAttributes, type Editor } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
+import { Plugin, TextSelection } from "@tiptap/pm/state";
 import { colsWidths } from "@/lib/text";
 
 // Side-by-side columns (2-4), each one free to hold any blocks: text,
@@ -28,6 +28,62 @@ export const Columns = Node.create({
     const w = colsWidths(node.attrs.w, node.childCount);
     const grid = w ? `;grid-template-columns:${w.map((x) => `minmax(0,${x}fr)`).join(" ")}` : "";
     return ["div", mergeAttributes(HTMLAttributes, { "data-columns": "", class: "editor-columns", style: `--cols:${node.childCount}${grid}` }), 0];
+  },
+  // Drag the gap between two columns to give one more room.
+  addProseMirrorPlugins() {
+    const edge = (e: MouseEvent) => {
+      const el = (e.target as HTMLElement).closest?.(".editor-columns") as HTMLElement | null;
+      if (!el) return null;
+      const cols = [...el.children] as HTMLElement[];
+      for (let i = 0; i < cols.length - 1; i++) {
+        const a = cols[i].getBoundingClientRect();
+        const b = cols[i + 1].getBoundingClientRect();
+        if (e.clientX >= a.right - 6 && e.clientX <= b.left + 6) return { el, cols, i };
+      }
+      return null;
+    };
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            mousemove: (_v, e) => {
+              const el = (e.target as HTMLElement).closest?.(".editor-columns") as HTMLElement | null;
+              if (el) {
+                const on = !!edge(e);
+                el.style.cursor = on ? "col-resize" : "";
+                el.classList.toggle("grab", on);
+              }
+              return false;
+            },
+            mousedown: (view, e) => {
+              const hit = edge(e);
+              if (!hit) return false;
+              const start = view.posAtDOM(hit.el, 0) - 1;
+              if (view.state.doc.nodeAt(start)?.type.name !== "columns") return false;
+              e.preventDefault();
+              const px = hit.cols.map((c) => c.getBoundingClientRect().width);
+              const total = px.reduce((s, x) => s + x, 0);
+              const x0 = e.clientX;
+              const min = Math.min(90, total / (px.length * 2));
+              const move = (m: MouseEvent) => {
+                const d = Math.max(-(px[hit.i] - min), Math.min(px[hit.i + 1] - min, m.clientX - x0));
+                const now = px.map((x, k) => (k === hit.i ? x + d : k === hit.i + 1 ? x - d : x));
+                const w = now.map((x) => Math.max(1, Math.round((x / total) * 100))).join(":");
+                const node = view.state.doc.nodeAt(start);
+                if (node?.type.name === "columns") view.dispatch(view.state.tr.setNodeMarkup(start, undefined, { ...node.attrs, w }));
+              };
+              const up = () => {
+                document.removeEventListener("mousemove", move);
+                document.removeEventListener("mouseup", up);
+              };
+              document.addEventListener("mousemove", move);
+              document.addEventListener("mouseup", up);
+              return true;
+            },
+          },
+        },
+      }),
+    ];
   },
 });
 

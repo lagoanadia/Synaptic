@@ -486,6 +486,7 @@ html.dark .callout-emoji:hover:not(:disabled) { background: rgb(255 255 255 / 0.
   margin: 0.5rem 0;
 }
 .rich-editor .editor-column {
+  position: relative;
   min-width: 0;
   min-height: 2.5rem;
   border-radius: 0.5rem;
@@ -495,8 +496,24 @@ html.dark .callout-emoji:hover:not(:disabled) { background: rgb(255 255 255 / 0.
 }
 .rich-editor .editor-columns:hover .editor-column,
 .rich-editor .editor-column:focus-within { outline-color: rgba(13, 13, 13, 0.14); }
+/* The bar between columns you can drag to resize them. */
+.rich-editor .editor-column:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  right: -0.6rem;
+  width: 4px;
+  border-radius: 2px;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color 0.15s;
+}
+.rich-editor .editor-columns:hover .editor-column:not(:last-child)::after { background: rgba(13, 13, 13, 0.18); }
+.rich-editor .editor-columns.grab .editor-column:not(:last-child)::after { background: var(--color-accent); }
 @media (max-width: 640px) {
   .rich-editor .editor-columns { grid-template-columns: 1fr !important; }
+  .rich-editor .editor-column::after { display: none; }
 }
 
 /* Dark mode: cards and pop-ups drawn with a dark hairline ring would vanish
