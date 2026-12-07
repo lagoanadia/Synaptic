@@ -61,6 +61,10 @@ export const Columns = Node.create({
               const start = view.posAtDOM(hit.el, 0) - 1;
               if (view.state.doc.nodeAt(start)?.type.name !== "columns") return false;
               e.preventDefault();
+              // While dragging: a resize cursor everywhere and no text caret.
+              window.getSelection()?.removeAllRanges();
+              (view.dom as HTMLElement).blur();
+              document.body.classList.add("resizing-columns");
               const px = hit.cols.map((c) => c.getBoundingClientRect().width);
               const total = px.reduce((s, x) => s + x, 0);
               const x0 = e.clientX;
@@ -73,6 +77,7 @@ export const Columns = Node.create({
                 if (node?.type.name === "columns") view.dispatch(view.state.tr.setNodeMarkup(start, undefined, { ...node.attrs, w }));
               };
               const up = () => {
+                document.body.classList.remove("resizing-columns");
                 document.removeEventListener("mousemove", move);
                 document.removeEventListener("mouseup", up);
               };

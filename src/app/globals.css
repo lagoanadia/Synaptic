@@ -503,13 +503,16 @@ html.dark .callout-emoji:hover:not(:disabled) { background: rgb(255 255 255 / 0.
   top: 0.25rem;
   bottom: 0.25rem;
   right: -0.6rem;
-  width: 4px;
+  width: 6px;
   border-radius: 2px;
   background: transparent;
   pointer-events: none;
   transition: background-color 0.15s;
 }
 .rich-editor .editor-columns:hover .editor-column:not(:last-child)::after { background: rgba(13, 13, 13, 0.18); }
+/* Dragging a bar: resize cursor over everything, no caret, nothing selected. */
+body.resizing-columns, body.resizing-columns * { cursor: col-resize !important; user-select: none !important; caret-color: transparent !important; }
+body.resizing-columns .editor-columns .editor-column:not(:last-child)::after { background: var(--color-accent); }
 .rich-editor .editor-columns.grab .editor-column:not(:last-child)::after { background: var(--color-accent); }
 @media (max-width: 640px) {
   .rich-editor .editor-columns { grid-template-columns: 1fr !important; }
