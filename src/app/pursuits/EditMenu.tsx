@@ -1,7 +1,7 @@
 "use client";
 
 import { useT } from "@/app/LangProvider";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Folder, MiniNotebook } from "../Covers";
 import { FOLDER_GROUPS, NOTEBOOK_COVERS, type FolderCover, type NotebookCover } from "@/lib/covers";
@@ -26,6 +26,17 @@ export function EditMenu({ target, onClose }: { target: EditTarget; onClose: () 
   const [error, setError] = useState<string | null>(null);
   const [, start] = useTransition();
   const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Never hangs off the bottom of the window: moved up to fit, and the list
+  // of covers scrolls inside if the window is short.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const list = el.querySelector<HTMLElement>("[data-covers]");
+    const room = window.innerHeight - 16;
+    if (list && el.offsetHeight > room) list.style.maxHeight = `${Math.max(120, list.offsetHeight - (el.offsetHeight - room))}px`;
+    el.style.top = `${Math.max(8, Math.min(target.y, window.innerHeight - el.offsetHeight - 8))}px`;
+  }, [target.y]);
 
   useEffect(() => {
     input.current?.select();
@@ -66,6 +77,7 @@ export function EditMenu({ target, onClose }: { target: EditTarget; onClose: () 
     <>
       <button type="button" aria-label={t("Cerrar")} className="fixed inset-0 z-[55] cursor-default" onClick={() => saveName(onClose)} onContextMenu={(e) => { e.preventDefault(); saveName(onClose); }} />
       <div
+        ref={box}
         role="dialog"
         aria-label={target.kind === "notebook" ? t("Editar libreta") : t("Editar carpeta")}
         className="fixed z-[56] flex w-[280px] flex-col gap-3 rounded-xl bg-white p-3 shadow-[0_0_0_1px_rgba(15,15,15,.05),0_14px_36px_rgba(15,15,15,.18)]"
@@ -101,7 +113,7 @@ export function EditMenu({ target, onClose }: { target: EditTarget; onClose: () 
             ))}
           </div>
         )}
-        <div className="flex max-h-[60vh] flex-col gap-2.5 overflow-y-auto">
+        <div data-covers className="flex max-h-[60vh] flex-col gap-2.5 overflow-y-auto">
           {groups.map((g) => (
             <div key={g.name ?? "all"}>
               {g.name && <div className="mb-1 text-[10px] font-semibold tracking-wide text-ink-faint uppercase">{t(g.name)}</div>}
