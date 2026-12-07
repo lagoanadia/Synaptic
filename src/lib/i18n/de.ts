@@ -1422,4 +1422,5 @@ export const de: Record<string, string> = {
   "Divisor": "Trennlinie",
   "Página más ancha": "Breitere Seite",
   "Página más estrecha": "Schmalere Seite",
+  "Ampliar": "Vergrößern",
 };

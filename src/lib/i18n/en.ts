@@ -1422,4 +1422,5 @@ export const en: Record<string, string> = {
   "Divisor": "Divider",
   "Página más ancha": "Wider page",
   "Página más estrecha": "Narrower page",
+  "Ampliar": "Enlarge",
 };

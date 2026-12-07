@@ -1,3 +1,4 @@
+import { ZoomImage } from "@/app/ZoomImage";
 import { BOARD_COLORS } from "@/lib/whiteboard";
 import { parseNoteBlocks, type InlineNode, type ListBlock, type ListItem, type NoteBlock } from "@/lib/text";
 import { CodeBlock } from "./CodeBlock";
@@ -130,13 +131,7 @@ function Blocks({ blocks, paragraphClassName }: { blocks: NoteBlock[]; paragraph
             );
           case "image":
             return (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                key={i}
-                src={block.url}
-                alt="Adjunto"
-                className="max-w-full rounded-md border border-border-subtle"
-              />
+              <ZoomImage key={i} src={block.url} className="rounded-md border border-border-subtle" />
             );
           case "heading": {
             const Tag = HEADING_TAG[block.level];

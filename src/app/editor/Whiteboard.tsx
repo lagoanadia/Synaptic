@@ -4,6 +4,7 @@ import { useT } from "@/app/LangProvider";
 import { useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import Image from "@tiptap/extension-image";
+import { ZoomImage } from "@/app/ZoomImage";
 import { BOARD_COLORS, FONT_SIZES, colorOf, paintOf, snapBox as alignBox, snapResize, scaleShape, fitInBox, type Box, type Color, type Fill, type Guides, BOARD_H, BOARD_SRC, BOARD_W, WORLD, attachTarget, bendFor, hitShape, lineGeometry, lineMiddle, moveShape, newShapeId, resizeShape, shapeBox, shapeSvg, tooSmall, type Arrow, type LineShape, type Shape } from "@/lib/whiteboard";
 import { saveBoard } from "@/app/pursuits/[id]/boards";
 
@@ -1053,8 +1054,7 @@ function ImageOrBoard({ node, updateAttributes }: NodeViewProps) {
             window.setTimeout(() => window.dispatchEvent(new Event("page:save")), 150);
           }} />
       ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="max-w-full rounded-md" />
+        <ZoomImage src={src} className="rounded-md" />
       )}
     </NodeViewWrapper>
   );
