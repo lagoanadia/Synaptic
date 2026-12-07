@@ -433,7 +433,7 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
   const body = chooser || page;
 
   return (
-    <div className={`mx-auto flex w-full flex-1 flex-col gap-6 px-6 py-8 sm:px-12 ${split ? "max-w-[1800px]" : "max-w-[900px]"}`}>
+    <div className={`mx-auto flex w-full flex-1 flex-col gap-6 px-6 py-8 sm:px-12 ${split ? "max-w-[1800px]" : "max-w-[1320px]"}`}>
       <header className="flex items-center gap-3">
         <nav className="min-w-0 flex-1 truncate text-sm text-ink-faint" aria-label={t("Ruta")}>
           {crumbs.map((c, i) => (
