@@ -1420,4 +1420,6 @@ export const en: Record<string, string> = {
   "Cortar": "Cut",
   "Pegar": "Paste",
   "Divisor": "Divider",
+  "Página más ancha": "Wider page",
+  "Página más estrecha": "Narrower page",
 };

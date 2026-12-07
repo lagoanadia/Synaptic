@@ -1420,4 +1420,6 @@ export const de: Record<string, string> = {
   "Cortar": "Ausschneiden",
   "Pegar": "Einfügen",
   "Divisor": "Trennlinie",
+  "Página más ancha": "Breitere Seite",
+  "Página más estrecha": "Schmalere Seite",
 };

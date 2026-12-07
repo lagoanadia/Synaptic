@@ -3,7 +3,7 @@
 import { ask } from "@/app/ui/PopupHost";
 import { useT } from "@/app/LangProvider";
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CardsIcon, CheckIcon, SlidesIcon } from "@/app/icons";
 import { RichEditor } from "../../editor/RichEditor";
@@ -90,6 +90,28 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
   const editorRef = useRef<Editor | null>(null);
   const versions = useRef({ organized: note?.updatedAt ?? "", original: dump?.updatedAt ?? "" });
   const [split, setSplit] = useState(false);
+  // How wide the page is: the usual width or a wide one (pictures, columns);
+  // remembered on this device.
+  const wide = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener("page-wide", cb);
+      return () => window.removeEventListener("page-wide", cb);
+    },
+    () => {
+      try {
+        return localStorage.getItem("page-wide") === "1";
+      } catch {
+        return false;
+      }
+    },
+    () => false,
+  );
+  const toggleWide = () => {
+    try {
+      localStorage.setItem("page-wide", wide ? "0" : "1");
+    } catch {}
+    window.dispatchEvent(new Event("page-wide"));
+  };
   // A PDF card was clicked: open the slides panel with that PDF.
   const [pdfRequest, setPdfRequest] = useState<(OpenPdfDetail & { n: number }) | null>(null);
   useEffect(() => {
@@ -433,7 +455,7 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
   const body = chooser || page;
 
   return (
-    <div className={`mx-auto flex w-full flex-1 flex-col gap-6 px-6 py-8 sm:px-12 ${split ? "max-w-[1800px]" : "max-w-[1320px]"}`}>
+    <div className={`mx-auto flex w-full flex-1 flex-col gap-6 px-6 py-8 sm:px-12 ${split ? "max-w-[1800px]" : wide ? "max-w-[1320px]" : "max-w-[900px]"}`}>
       <header className="flex items-center gap-3">
         <nav className="min-w-0 flex-1 truncate text-sm text-ink-faint" aria-label={t("Ruta")}>
           {crumbs.map((c, i) => (
@@ -509,6 +531,18 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
               </button>
             )
           )}
+          <button
+            type="button"
+            onClick={toggleWide}
+            aria-pressed={wide}
+            title={wide ? t("Página más estrecha") : t("Página más ancha")}
+            aria-label={wide ? t("Página más estrecha") : t("Página más ancha")}
+            className={`${icon} ${wide ? "bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent" : ""}`}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              {wide ? <path d="M3 12h7M7 8l3 4-3 4M21 12h-7M17 8l-3 4 3 4" /> : <path d="M10 12H3M6 8l-3 4 3 4M14 12h7M18 8l3 4-3 4" />}
+            </svg>
+          </button>
           <button
             type="button"
             onClick={() => setSplit((s) => !s)}
