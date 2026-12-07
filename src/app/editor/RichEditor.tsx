@@ -423,6 +423,7 @@ export function RichEditor({
     const to = editor.state.selection.from;
     it.run(editor.chain().focus().deleteRange({ from: slash.from, to }));
     if (it.image) fileInput.current?.click();
+    if (it.cols) columnsHere(editor, it.cols);
     if (it.board && onBoard) onBoard().then((src) => editor.chain().focus().setImage({ src }).createParagraphNear().run());
     setSlash(null);
   };
@@ -723,6 +724,7 @@ function Toolbar({
         <Item on={s.code} icon="</>" label={t("Bloque de código")} onClick={() => c().toggleCodeBlock().run()} />
         <Item on={s.table} icon="▦" label={t("Tabla")} onClick={() => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
         <Item icon="—" label={t("Divisor")} onClick={() => c().setHorizontalRule().run()} />
+        {[2, 3, 4].map((n) => <Item key={n} icon="▥" label={t("{0} columnas", { 0: n })} onClick={() => columnsHere(editor, n)} />)}
         {(onImage || onBoard || onMindMap) && <div className="px-2.5 pt-1.5 pb-0.5 text-[11px] font-semibold text-ink-faint">{t("Medios")}</div>}
         {onImage && <Item icon={<ImageIcon />} label={pdf ? t("Imagen o PDF") : t("Imagen")} onClick={onImage} />}
         {onBoard && <Item icon="✎" label={t("Pizarra")} onClick={onBoard} />}
@@ -743,6 +745,12 @@ function Toolbar({
       {extras && <span className="ml-auto flex items-center">{extras}</span>}
     </div>
   );
+}
+
+// The block the cursor is in, as n columns (it stays in the first).
+function columnsHere(editor: Editor, n: number) {
+  const { $from } = editor.state.selection;
+  setColumns(editor, $from.depth > 0 ? $from.before(1) : $from.pos, n);
 }
 
 // Delete the table's LAST row or column (not the one under the cursor).
@@ -798,7 +806,7 @@ type Slash = { from: number; query: string; top: number; left: number; index: nu
 // top: just under the selection; above: where the selection starts (both relative to the editor box).
 type Sel = { text: string; top: number; above: number; left: number };
 type Chain = ReturnType<Editor["chain"]>;
-type SlashItem = { label: string; icon: React.ReactNode; run: (c: Chain) => void; image?: boolean; board?: boolean };
+type SlashItem = { label: string; icon: React.ReactNode; run: (c: Chain) => void; image?: boolean; board?: boolean; cols?: number };
 
 const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -814,6 +822,7 @@ function slashItems(t: T, images: boolean, boards = false, pdfs = false): SlashI
     { label: t("Bloque de código"), icon: "</>", run: (c) => c.toggleCodeBlock().run() },
     { label: t("Tabla"), icon: "▦", run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
     { label: t("Divisor"), icon: "—", run: (c) => c.setHorizontalRule().run() },
+    ...[2, 3, 4].map((n) => ({ label: t("{0} columnas", { 0: n }), icon: "▥", run: (c: Chain) => c.run(), cols: n })),
     ...(images ? [{ label: t("Imagen"), icon: <ImageIcon />, run: (c: Chain) => c.run(), image: true }] : []),
     ...(boards ? [{ label: t("Pizarra"), icon: "✎", run: (c: Chain) => c.run(), board: true }] : []),
     ...(pdfs ? [{ label: "PDF", icon: "📄", run: (c: Chain) => c.run(), image: true }] : []),
@@ -1163,6 +1172,16 @@ function BlockMenu({
     const up = h > below && above > below;
     setPlace({ up, max: h > (up ? above : below) ? Math.max(120, up ? above : below) : undefined });
   }, [cols]);
+  // With the column choices open it stays until a click elsewhere (it can
+  // move when it grows, and leaving it by accident closed it).
+  useEffect(() => {
+    if (!cols) return;
+    const away = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) onDone();
+    };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [cols, onDone]);
   // A list item's handle: converting and columns act on its whole list.
   const $p = editor.state.doc.resolve(pos);
   const top = $p.depth > 0 ? $p.before(1) : pos;
@@ -1191,7 +1210,7 @@ function BlockMenu({
       ref={box}
       className={`absolute left-0 z-20 w-60 overflow-y-auto rounded-xl bg-white p-1.5 shadow-[0_0_0_1px_rgba(15,15,15,.05),0_10px_26px_rgba(15,15,15,.16)] ${place?.up ? "bottom-7" : "top-7"}`}
       style={{ maxHeight: place?.max, visibility: place ? "visible" : "hidden" }}
-      onMouseLeave={onDone}
+      onMouseLeave={() => !cols && onDone()}
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="mb-1 flex gap-0.5 border-b border-border-subtle pb-1.5">
