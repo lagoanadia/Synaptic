@@ -38,7 +38,7 @@ export const Columns = Node.create({
       for (let i = 0; i < cols.length - 1; i++) {
         const a = cols[i].getBoundingClientRect();
         const b = cols[i + 1].getBoundingClientRect();
-        if (e.clientX >= a.right - 2 && e.clientX <= b.left + 2) return { el, cols, i };
+        if (e.clientX >= a.right - 6 && e.clientX <= b.left + 6) return { el, cols, i };
       }
       return null;
     };
@@ -48,7 +48,11 @@ export const Columns = Node.create({
           handleDOMEvents: {
             mousemove: (_v, e) => {
               const el = (e.target as HTMLElement).closest?.(".editor-columns") as HTMLElement | null;
-              if (el) el.style.cursor = edge(e) ? "col-resize" : "";
+              if (el) {
+                const on = !!edge(e);
+                el.style.cursor = on ? "col-resize" : "";
+                el.classList.toggle("grab", on);
+              }
               return false;
             },
             mousedown: (view, e) => {
