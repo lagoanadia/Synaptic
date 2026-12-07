@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "@/app/LangProvider";
 
-// A picture with a magnifier on hover: it opens full size on a dark screen,
+// A picture you click (or its magnifier on hover) to open full size on a dark screen,
 // scrollable, so a screenshot with small text can be read. Click the picture
 // there to switch between fitting the window and its real size; Esc closes.
 export function ZoomImage({ src, className = "" }: { src: string; className?: string }) {
@@ -20,7 +20,15 @@ export function ZoomImage({ src, className = "" }: { src: string; className?: st
   return (
     <span className="group relative inline-block max-w-full align-top">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" className={`max-w-full ${className}`} />
+      <img
+        src={src}
+        alt=""
+        onClick={() => {
+          setFull(false);
+          setOpen(true);
+        }}
+        className={`max-w-full cursor-zoom-in ${className}`}
+      />
       <button
         type="button"
         contentEditable={false}
