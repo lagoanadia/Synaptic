@@ -1423,4 +1423,5 @@ export const en: Record<string, string> = {
   "Página más ancha": "Wider page",
   "Página más estrecha": "Narrower page",
   "Ampliar": "Enlarge",
+  "Arrastra para cambiar el orden": "Drag to reorder",
 };

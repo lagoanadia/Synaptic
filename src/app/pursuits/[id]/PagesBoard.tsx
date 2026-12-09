@@ -5,8 +5,8 @@ import { Select } from "@/app/ui/Select";
 import { ask } from "@/app/ui/PopupHost";
 import { useT } from "@/app/LangProvider";
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState, useTransition } from "react";
-import { addUnitToMap, createContentSection, deleteBrainDump, deleteContentSection, deleteNote, listClassroomFiles, movePage, renamePage, renameUnit, reorderPages, setUnitClassroom } from "./actions";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { addUnitToMap, createContentSection, deleteBrainDump, deleteContentSection, deleteNote, listClassroomFiles, movePage, renamePage, renameUnit, reorderPages, reorderUnits, setUnitClassroom } from "./actions";
 import { useRouter } from "next/navigation";
 import { CardsIcon, MapIcon } from "@/app/icons";
 import { ImportSlides } from "./ImportSlides";
@@ -58,6 +58,45 @@ export function PagesBoard({
   const none = t("Sin {0}", { 0: label.toLowerCase() });
   const asBoard = view === "board" && units.length > 0;
   const [cards, setCards] = useState(initial);
+  // Units in the order shown; dragging a column's header moves it sideways.
+  const unitKey = units.map((u) => u.id).join(",");
+  const [unitOrder, setUnitOrder] = useState<{ key: string; ids: string[] }>({ key: unitKey, ids: units.map((u) => u.id) });
+  const orderIds = unitOrder.key === unitKey || unitOrder.ids.length === units.length ? unitOrder.ids : units.map((u) => u.id);
+  const sortedUnits = orderIds.map((id) => units.find((u) => u.id === id)).filter((u): u is Unit => !!u);
+  const [draggingUnit, setDraggingUnit] = useState<string | null>(null);
+  function placeUnit(target: string, after: boolean) {
+    if (!draggingUnit || target === draggingUnit) return;
+    const rest = orderIds.filter((id) => id !== draggingUnit);
+    const i = rest.indexOf(target) + (after ? 1 : 0);
+    const next = [...rest.slice(0, i), draggingUnit, ...rest.slice(i)];
+    if (next.join(",") !== orderIds.join(",")) setUnitOrder({ key: unitKey, ids: next });
+  }
+  function dropUnit() {
+    if (!draggingUnit) return;
+    setDraggingUnit(null);
+    const ids = orderIds;
+    startTransition(async () => {
+      await reorderUnits(pursuitId, ids);
+      router.refresh();
+    });
+  }
+  // The board scrolls sideways when there are many units: arrows show it.
+  const strip = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measureStrip = () => {
+    const el = strip.current;
+    if (!el) return;
+    const next = { left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 };
+    setEdges((e) => (e.left === next.left && e.right === next.right ? e : next));
+  };
+  useEffect(() => {
+    measureStrip();
+    const el = strip.current;
+    if (!el) return;
+    const ro = new ResizeObserver(measureStrip);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [newUnit, setNewUnit] = useState<string | null>(null);
@@ -93,7 +132,7 @@ export function PagesBoard({
   }
 
   const columns: (Unit | { id: null; name: string; classroomUnit: null; offMap?: undefined })[] = [
-    ...units,
+    ...sortedUnits,
     { id: null, name: none, classroomUnit: null },
   ];
 
@@ -256,7 +295,14 @@ export function PagesBoard({
         setCards((cs) => cs.map((c) => (c.key === card.key ? { ...c, sectionId } : c)));
         startTransition(() => movePage(pursuitId, { dumpId: card.dumpId, noteId: card.noteId }, sectionId));
       }} />}
-      {asBoard && <div className="flex gap-3 overflow-x-auto pb-2 [&>section]:min-w-[200px] [&>section]:flex-1 [&>section]:basis-0">
+      {asBoard && <div className="relative">
+      {edges.left && (
+        <button type="button" aria-label={t("Anterior")} onClick={() => strip.current?.scrollBy({ left: -440, behavior: "smooth" })} className="absolute top-1/2 -left-4 z-10 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white text-lg font-bold text-ink shadow-[0_0_0_1px_rgba(15,15,15,.08),0_4px_12px_rgba(15,15,15,.15)] hover:bg-hover">‹</button>
+      )}
+      {edges.right && (
+        <button type="button" aria-label={t("Siguiente")} onClick={() => strip.current?.scrollBy({ left: 440, behavior: "smooth" })} className="absolute top-1/2 -right-4 z-10 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white text-lg font-bold text-ink shadow-[0_0_0_1px_rgba(15,15,15,.08),0_4px_12px_rgba(15,15,15,.15)] hover:bg-hover">›</button>
+      )}
+      <div ref={strip} onScroll={measureStrip} className="flex gap-3 overflow-x-auto pb-3 [scrollbar-width:thin] [&>section]:min-w-[210px] [&>section]:flex-1 [&>section]:basis-0">
         {columns.map((col) => {
           const colKey = col.id ?? "none";
           const items = cards.filter((c) => c.sectionId === col.id);
@@ -266,6 +312,13 @@ export function PagesBoard({
               key={colKey}
               aria-label={col.name}
               onDragOver={(e) => {
+                if (draggingUnit) {
+                  if (!col.id) return;
+                  e.preventDefault();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  placeUnit(col.id, e.clientX > r.left + r.width / 2);
+                  return;
+                }
                 if (!dragging) return;
                 e.preventDefault();
                 setOver(colKey);
@@ -275,13 +328,26 @@ export function PagesBoard({
               onDragLeave={() => setOver((o) => (o === colKey ? null : o))}
               onDrop={(e) => {
                 e.preventDefault();
+                if (draggingUnit) return dropUnit();
                 drop(col.id);
               }}
               className={`group/col flex min-h-56 flex-col gap-2 rounded-lg p-2.5 transition-colors ${
                 over === colKey ? "bg-accent-soft ring-2 ring-accent" : "bg-sidebar"
-              }`}
+              } ${draggingUnit === col.id ? "opacity-50 ring-2 ring-accent" : ""}`}
             >
-              <header className="flex min-h-7 items-center gap-1.5 px-1 py-0.5">
+              <header
+                className={`flex min-h-7 items-center gap-1.5 px-1 py-0.5 ${col.id ? "cursor-grab active:cursor-grabbing" : ""}`}
+                draggable={!!col.id}
+                title={col.id ? t("Arrastra para cambiar el orden") : undefined}
+                onDragStart={(e) => {
+                  if (!col.id) return;
+                  e.stopPropagation();
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", col.name);
+                  setDraggingUnit(col.id);
+                }}
+                onDragEnd={() => dropUnit()}
+              >
                 {col.id ? (
                   <UnitName pursuitId={pursuitId} id={col.id} name={col.name} />
                 ) : (
@@ -371,6 +437,7 @@ export function PagesBoard({
             </section>
           );
         })}
+      </div>
       </div>}
     </div>
   );

@@ -1771,3 +1771,11 @@ export async function importPdfPage(pursuitId: string, sectionId: string | null,
   // Even if the AI couldn't organize it now, the page with the text is there.
   return { error: r.error, dumpId: dump.id };
 }
+
+// Drag a unit's column sideways on the board: its new order.
+export async function reorderUnits(pursuitId: string, ids: string[]) {
+  await requireAccess(pursuitId);
+  const own = new Set((await prisma.pursuitContentSection.findMany({ where: { pursuitId }, select: { id: true } })).map((s) => s.id));
+  await prisma.$transaction(ids.filter((id) => own.has(id)).map((id, order) => prisma.pursuitContentSection.update({ where: { id }, data: { order } })));
+  revalidatePath(`/pursuits/${pursuitId}`);
+}
