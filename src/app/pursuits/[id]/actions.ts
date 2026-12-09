@@ -460,10 +460,14 @@ Then suggest 1-3 short lowercase tags — reuse an existing tag if one
 genuinely fits, otherwise propose a new short one. Respond with ONLY a
 JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
 
+  // Too long for the AI's per-minute limit (Groq's free plan): say so.
+  const tooLong = (e: unknown) => /too large|Limit \d+, Requested/i.test(e instanceof Error ? e.message : String(e));
   let completion;
   try {
     completion = await createJsonCompletion({
-      model: VISION_MODEL,
+      // Pictures need the vision model; plain text goes to the text model
+      // (a much bigger per-minute allowance on Groq's free plan).
+      model: hasImages ? VISION_MODEL : TEXT_MODEL,
       messages: [
         {
           role: "user",
@@ -484,7 +488,8 @@ JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
       // Explicit cap: Groq's default cuts long notes off mid-JSON.
       max_completion_tokens: 16000,
     });
-  } catch {
+  } catch (err) {
+    if (tooLong(err) && !hasImages) return { error: t("Esta página es demasiado larga para que la IA la organice de una vez: divídela en dos páginas e inténtalo con cada una.") };
     if (hasImages) {
       // If the vision model fails (Groq retires models without warning), retry with
       // the text model; the image markers still say where pictures were.
@@ -495,9 +500,9 @@ JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
           response_format: { type: "json_object" },
           max_completion_tokens: 16000,
         });
-      } catch {
+      } catch (err2) {
         return {
-          error: t("No se ha podido contactar con la IA. Inténtalo en unos minutos."),
+          error: tooLong(err2) ? t("Esta página es demasiado larga para que la IA la organice de una vez: divídela en dos páginas e inténtalo con cada una.") : t("No se ha podido contactar con la IA. Inténtalo en unos minutos."),
         };
       }
     } else {

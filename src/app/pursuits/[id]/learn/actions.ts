@@ -61,6 +61,10 @@ export async function setConceptStatus(conceptId: string, status: Status) {
 
 // From Quiz / Recall.
 export async function reviewConcept(conceptId: string, correct: boolean) {
+  // A concept that's gone (cleaned from the map, deleted) while a quiz or a
+  // saved test still asks about it: nothing to record, and no error.
+  const exists = await prisma.concept.count({ where: { id: conceptId } });
+  if (!exists) return;
   const { concept } = await conceptWithAccess(conceptId);
   await setStatus(conceptId, statusAfterReview(concept.status, correct));
 }

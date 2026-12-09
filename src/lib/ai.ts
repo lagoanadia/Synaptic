@@ -47,6 +47,18 @@ export async function chat(params: ChatCompletionCreateParamsNonStreaming) {
   } catch (err) {
     const status = (err as { status?: number }).status ?? 0;
     console.error("Groq failed", params.model, status, err instanceof Error ? err.message : err);
+    // "Request too large … Limit 8000, Requested 13312": Groq counts the
+    // room kept for the answer against the per-minute limit. Once more
+    // with a shorter answer that fits, if there's room for a useful one.
+    const smaller = fitToLimit(params, err);
+    if (smaller) {
+      try {
+        return await groq.chat.completions.create(smaller);
+      } catch (err2) {
+        console.error("Groq failed (shorter answer)", params.model, (err2 as { status?: number }).status, err2 instanceof Error ? err2.message : err2);
+        err = err2;
+      }
+    }
     const limited = status === 429 || status >= 500 || status === 404;
     if (limited && params.model === TEXT_MODEL) {
       let last: unknown = err;
@@ -63,6 +75,21 @@ export async function chat(params: ChatCompletionCreateParamsNonStreaming) {
     // A one-off hiccup (e.g. JSON mode rejecting its own output): once more.
     return await groq.chat.completions.create(params);
   }
+}
+
+// From a "Request too large" answer, the same request asking for a shorter
+// answer that fits the per-minute limit; null when that's not the problem
+// or there's no room left for a useful answer (the input alone is too big).
+export function fitToLimit(params: ChatCompletionCreateParamsNonStreaming, err: unknown): ChatCompletionCreateParamsNonStreaming | null {
+  const msg = err instanceof Error ? err.message : String(err);
+  const m = /Limit (\d+), Requested (\d+)/.exec(msg);
+  if (!m || !/too large|exceed/i.test(msg)) return null;
+  const [limit, requested] = [Number(m[1]), Number(m[2])];
+  const asked = params.max_completion_tokens ?? params.max_tokens ?? 0;
+  // Output-only limit (OTPM): just the limit. Otherwise what's left after the input.
+  const room = /output tokens per minute/i.test(msg) ? limit - 50 : asked ? asked - (requested - limit) - 100 : 0;
+  if (room < 600 || (asked && room >= asked)) return null;
+  return { ...params, max_completion_tokens: room, max_tokens: undefined };
 }
 
 // One-shot "send this prompt, get parsed JSON back". Returns null on any
