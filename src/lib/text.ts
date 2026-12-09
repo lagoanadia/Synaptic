@@ -91,8 +91,10 @@ export type NoteBlock =
 
 // Two-character markers and links are tried before `*`, so **bold** isn't read
 // as two *italics*. Image markers were already removed by parseContent.
-function parseInline(line: string): InlineNode[] {
+function parseInline(raw: string): InlineNode[] {
   const nodes: InlineNode[] = [];
+  // "**`@FXML`**" or "`**@FXML**`" (the AI mixing bold and code): just code.
+  const line = raw.replace(/\*\*`([^`\n]+)`\*\*/g, "`$1`").replace(/`\*\*([^`\n]+?)\*\*`/g, "`$1`");
   const pattern = /\{c(\d)\}(.+?)\{\/c\}|`([^`\n]+)`|\*\*(.+?)\*\*|__(.+?)__|\[(.+?)\]\((.+?)\)|\*(.+?)\*/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -147,6 +149,9 @@ const TABLE_WIDTHS = /^\|(?:\s*~\d*\s*\|)+$/;
 // A code block: `<` or `<lang` on its own line, verbatim lines, then `>` alone.
 const CODE_FENCE_START = /^<\s*([a-zA-Z0-9+#.]*)\s*$/;
 const CODE_FENCE_END = /^>\s*$/;
+// Markdown's ``` fences (the AI sometimes writes them): read as code too.
+const MD_FENCE_START = /^```\s*([a-zA-Z0-9+#.]*)\s*$/;
+const MD_FENCE_END = /^```\s*$/;
 
 function splitTableRow(line: string): InlineNode[][] {
   const inner = TABLE_ROW.exec(line)![1];
@@ -293,6 +298,18 @@ function parseTextBlocks(text: string): NoteBlock[] {
       continue;
     }
 
+    const mdFence = MD_FENCE_START.exec(trimmed);
+    if (mdFence) {
+      i++;
+      const codeLines: string[] = [];
+      while (i < lines.length && !MD_FENCE_END.test(lines[i].trim())) codeLines.push(lines[i++]);
+      if (i < lines.length) i++;
+      // Drop the indentation every line shares (pasted from a PDF).
+      const pad = Math.min(...codeLines.filter((l) => l.trim()).map((l) => /^ */.exec(l)![0].length), Infinity);
+      blocks.push({ type: "codeBlock", code: codeLines.map((l) => l.slice(Number.isFinite(pad) ? pad : 0)).join("\n"), language: mdFence[1].toLowerCase() });
+      continue;
+    }
+
     const codeFence = CODE_FENCE_START.exec(trimmed);
     if (codeFence) {
       const language = codeFence[1].toLowerCase();
@@ -319,7 +336,8 @@ function parseTextBlocks(text: string): NoteBlock[] {
         CALLOUT.test(t) ||
         LIST_LINE.test(lines[i]) ||
         TABLE_ROW.test(t) ||
-        CODE_FENCE_START.test(t)
+        CODE_FENCE_START.test(t) ||
+        MD_FENCE_START.test(t)
       ) {
         break;
       }
