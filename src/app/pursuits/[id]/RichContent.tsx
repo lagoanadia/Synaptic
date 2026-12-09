@@ -38,7 +38,7 @@ function Inline({ nodes }: { nodes: InlineNode[] }) {
             );
           case "color":
             return (
-              <span key={i} style={{ color: BOARD_COLORS[n.color] ?? undefined }} className={n.bold ? "font-semibold" : undefined}>
+              <span key={i} style={{ color: BOARD_COLORS[n.color] ?? undefined }} className={n.code ? "rounded bg-chip px-1 py-px font-mono text-[0.88em]" : n.bold ? "font-semibold" : undefined}>
                 {n.value}
               </span>
             );

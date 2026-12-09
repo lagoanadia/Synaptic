@@ -14,6 +14,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { TableMap } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
+import Code from "@tiptap/extension-code";
 import { CodeHighlight } from "./codeHighlight";
 import { OrderedList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
@@ -264,11 +265,15 @@ export function RichEditor({
     autofocus,
     extensions: [
       StarterKit.configure({
+        // Code in a sentence that can also take a colour (below).
+        code: false,
         orderedList: false,
         blockquote: false,
         link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
         heading: { levels: [1, 2, 3] },
       }),
+      // Inline code that accepts a text colour (the default one refuses every other mark).
+      Code.extend({ excludes: "bold italic underline strike link" }),
       LetterableOrderedList,
       Callout,
       CalloutShortcut,
@@ -701,7 +706,7 @@ function Toolbar({
       <Btn on={s.bold} onClick={() => c().toggleBold().run()} title={t("Negrita (Ctrl+B)")}><b>{t("N")}</b></Btn>
       <Btn on={s.italic} onClick={() => c().toggleItalic().run()} title={t("Cursiva (Ctrl+I)")}><i>{t("K")}</i></Btn>
       <Btn on={s.underline} onClick={() => c().toggleUnderline().run()} title={t("Subrayado (Ctrl+U)")}><u>{t("S")}</u></Btn>
-      <Btn on={s.inlineCode} onClick={() => c().toggleCode().run()} title={t("Código en línea (Ctrl+E)")}><span className="font-mono text-[12px]">{"`c`"}</span></Btn>
+      <Btn on={s.inlineCode} onClick={() => c().toggleCode().run()} title={t("Código en línea (Ctrl+E)")}><span className="rounded bg-chip px-1 font-mono text-[12px] leading-tight">c</span></Btn>
       <Btn on={s.link} onClick={setLink} title={t("Enlace")}><LinkIcon /></Btn>
       <Drop id="color" open={open} setOpen={setOpen} title={t("Color del texto")} label={<span className="flex flex-col items-center leading-none"><span className="text-[13px] font-semibold">A</span><span className="mt-0.5 h-[3px] w-3.5 rounded-full" style={{ background: s.color ? TEXT_COLORS.find((x) => x.i === s.color)?.c : "currentColor" }} /></span>}>
         <div className="flex items-center gap-1.5 p-1.5">
@@ -954,7 +959,7 @@ function SelectionBar({
             <LinkIcon />
           </button>
           <button type="button" title={t("Tachado")} aria-label={t("Tachado")} onClick={() => c().toggleStrike().run()} className={cell(s.strike)}><s className="text-xs">abc</s></button>
-          <button type="button" title={t("Código en línea (Ctrl+E)")} aria-label={t("Código")} onClick={() => c().toggleCode().run()} className={cell(s.code)}><span className="font-mono text-[12px]">{"`c`"}</span></button>
+          <button type="button" title={t("Código en línea (Ctrl+E)")} aria-label={t("Código")} onClick={() => c().toggleCode().run()} className={cell(s.code)}><span className="rounded bg-chip px-1 font-mono text-[12px] leading-tight">c</span></button>
         </div>
         {sub === "color" && (
           <div className="mt-1 flex items-center justify-between rounded-lg bg-chip/50 p-1.5">

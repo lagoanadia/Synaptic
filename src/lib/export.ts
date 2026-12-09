@@ -18,7 +18,7 @@ function inlineToMarkdown(nodes: InlineNode[]): string {
           // and GFM's link syntax are the same thing, verbatim.
           return `[${n.text}](${n.url})`;
         case "color":
-          return n.bold ? `**${n.value}**` : n.value;
+          return n.code ? `\`${n.value}\`` : n.bold ? `**${n.value}**` : n.value;
         case "text":
           return n.value;
       }

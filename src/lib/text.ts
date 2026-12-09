@@ -57,7 +57,8 @@ export type InlineNode =
   | { type: "code"; value: string }
   // Coloured text, one of the whiteboard's colours by index: {c2}text{/c}
   // (bold inside: {c2}**text**{/c}).
-  | { type: "color"; value: string; color: number; bold?: boolean };
+  // code: coloured code ("{c2}`x`{/c}").
+  | { type: "color"; value: string; color: number; bold?: boolean; code?: boolean };
 
 // Only lists nest inside a list item (lettered under numbered, ○ under -).
 export type ListItem = { inline: InlineNode[]; children: ListBlock[] };
@@ -104,7 +105,8 @@ function parseInline(raw: string): InlineNode[] {
     }
     if (match[1] !== undefined) {
       const b = /^\*\*(.+)\*\*$/.exec(match[2]);
-      nodes.push({ type: "color", color: Number(match[1]), value: b ? b[1] : match[2], ...(b ? { bold: true } : {}) });
+      const k = /^`(.+)`$/.exec(match[2]);
+      nodes.push({ type: "color", color: Number(match[1]), value: b ? b[1] : k ? k[1] : match[2], ...(b ? { bold: true } : {}), ...(k ? { code: true } : {}) });
     } else if (match[3] !== undefined) {
       nodes.push({ type: "code", value: match[3] });
     } else if (match[4] !== undefined) {

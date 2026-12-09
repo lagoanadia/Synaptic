@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* `dark:` follows the app's theme (the .dark class on <html>, set by the
+   theme picker, "system" included), not the computer's: in light mode with
+   a dark OS, dark-only styles were showing on light pages. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Notion-like: white page, warm-grey ink, hairline borders; colour comes
    from the notebook and folder covers, not the chrome. */
