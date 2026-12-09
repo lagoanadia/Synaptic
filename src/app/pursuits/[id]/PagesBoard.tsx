@@ -302,7 +302,7 @@ export function PagesBoard({
       {edges.right && (
         <button type="button" aria-label={t("Siguiente")} onClick={() => strip.current?.scrollBy({ left: 440, behavior: "smooth" })} className="absolute top-1/2 -right-4 z-10 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white text-lg font-bold text-ink shadow-[0_0_0_1px_rgba(15,15,15,.08),0_4px_12px_rgba(15,15,15,.15)] hover:bg-hover">›</button>
       )}
-      <div ref={strip} onScroll={measureStrip} className="flex gap-3 overflow-x-auto pb-3 [scrollbar-width:thin] [&>section]:min-w-[210px] [&>section]:flex-1 [&>section]:basis-0">
+      <div ref={strip} onScroll={measureStrip} className="-mx-1 flex gap-3 overflow-x-auto px-1 pt-1 pb-3 [scrollbar-width:thin] [&>section]:min-w-[210px] [&>section]:flex-1 [&>section]:basis-0">
         {columns.map((col) => {
           const colKey = col.id ?? "none";
           const items = cards.filter((c) => c.sectionId === col.id);
@@ -348,6 +348,12 @@ export function PagesBoard({
                 }}
                 onDragEnd={() => dropUnit()}
               >
+                {/* ⋮⋮ the unit can be dragged sideways (shown on hover). */}
+                {col.id && (
+                  <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden className="-ml-1 shrink-0 text-ink-faint opacity-40 transition-opacity group-hover/col:opacity-100">
+                    {[3, 8, 13].map((y) => [2.5, 7.5].map((x) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.3" fill="currentColor" />))}
+                  </svg>
+                )}
                 {col.id ? (
                   <UnitName pursuitId={pursuitId} id={col.id} name={col.name} />
                 ) : (
