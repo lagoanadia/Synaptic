@@ -54,7 +54,8 @@ export function PursuitTitle({
   }
 
   return (
-    <div className="flex items-center gap-2">
+    // Takes the title's place (flex-1), so the buttons beside it stay put.
+    <div className="flex min-w-[10rem] flex-1 items-center gap-2">
       <input
         type="text"
         value={value}
@@ -68,7 +69,7 @@ export function PursuitTitle({
         }}
         autoFocus
         disabled={isPending}
-        className="flex-1 rounded-md border border-border-subtle bg-white px-2 py-1 text-2xl font-semibold outline-none disabled:opacity-50"
+        className="min-w-0 flex-1 rounded-md border border-border-subtle bg-white px-2 py-0.5 text-[1.75rem] leading-tight font-bold tracking-tight outline-none disabled:opacity-50 sm:text-[2.1rem]"
       />
       <button
         type="button"
