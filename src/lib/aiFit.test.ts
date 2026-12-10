@@ -10,9 +10,9 @@ describe("fitToLimit", () => {
     const err = new Error('413 Request too large for model on tokens per minute (TPM): Limit 8000, Requested 13312, please reduce');
     expect(fitToLimit(p, err)?.max_completion_tokens).toBe(12000 - 5312 - 100);
   });
-  it("uses the output limit when that's the problem", () => {
+  it("doesn't cut the answer short on the output limit", () => {
     const err = new Error("Request too large on output tokens per minute (OTPM): Limit 1000, Requested 2317. The request's expected output tokens exceed");
-    expect(fitToLimit({ ...p, max_completion_tokens: 2317 }, err)?.max_completion_tokens).toBe(950);
+    expect(fitToLimit({ ...p, max_completion_tokens: 2317 }, err)).toBeNull();
   });
   it("gives up when the input alone is too big", () => {
     const err = new Error("Request too large: Limit 8000, Requested 20000");

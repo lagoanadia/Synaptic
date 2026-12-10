@@ -86,8 +86,10 @@ export function fitToLimit(params: ChatCompletionCreateParamsNonStreaming, err: 
   if (!m || !/too large|exceed/i.test(msg)) return null;
   const [limit, requested] = [Number(m[1]), Number(m[2])];
   const asked = params.max_completion_tokens ?? params.max_tokens ?? 0;
-  // Output-only limit (OTPM): just the limit. Otherwise what's left after the input.
-  const room = /output tokens per minute/i.test(msg) ? limit - 50 : asked ? asked - (requested - limit) - 100 : 0;
+  // An output-only limit (OTPM, ~1,000): an answer that short would cut a
+  // note in half, so no retry there (organize goes in parts instead).
+  if (/output tokens per minute/i.test(msg)) return null;
+  const room = asked ? asked - (requested - limit) - 100 : 0;
   if (room < 600 || (asked && room >= asked)) return null;
   return { ...params, max_completion_tokens: room, max_tokens: undefined };
 }

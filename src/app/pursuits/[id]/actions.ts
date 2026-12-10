@@ -512,13 +512,15 @@ JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
     const r = await organizeInParts(rawMaterial, tail);
     return r ? JSON.stringify(r) : undefined;
   };
-  if (!hasImages && prompt.length > 14000) text = await inParts();
+  // Only what the usual model can't take at all (≈7,000 tokens) goes in parts.
+  if (!hasImages && prompt.length > 26000) text = await inParts();
   let completion;
   if (!text) try {
     completion = await createJsonCompletion({
-      // Pictures need the vision model; plain text goes to the text model
-      // (a much bigger per-minute allowance on Groq's free plan).
-      model: hasImages ? VISION_MODEL : TEXT_MODEL,
+      // As it always was: the vision model, for text and pictures alike. Its
+      // free-plan limit counts only what's sent (≈7,000 tokens), so normal
+      // pages fit; the text model also counts the answer and doesn't.
+      model: VISION_MODEL,
       messages: [
         {
           role: "user",
