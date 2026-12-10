@@ -1,4 +1,5 @@
 "use client";
+import { isStaleDeploy, reloadForUpdate } from "@/lib/staleDeploy";
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -46,7 +47,12 @@ export function NewPageMenu({ pursuitId, sectionId, className = "" }: { pursuitI
       const r = await importPdfPage(pursuitId, sectionId, f.name, text);
       if (r.dumpId) return router.push(`/pursuits/${pursuitId}/dump/${r.dumpId}`);
       setError(r.error ?? t("Inténtalo de nuevo"));
-    } catch {
+    } catch (err) {
+      // Synaptic was updated while the page was open: reload, then try again.
+      if (isStaleDeploy(err)) {
+        setError(t("Synaptic se acaba de actualizar: recargando la página…"));
+        if (reloadForUpdate()) return;
+      }
       setError(t("No he podido leer ese PDF"));
     }
     setStep(null);

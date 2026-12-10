@@ -1425,4 +1425,5 @@ export const en: Record<string, string> = {
   "Ampliar": "Enlarge",
   "Arrastra para cambiar el orden": "Drag to reorder",
   "Esta página es demasiado larga para que la IA la organice de una vez: divídela en dos páginas e inténtalo con cada una.": "This page is too long for the AI to organize in one go: split it into two pages and try each one.",
+  "Synaptic se acaba de actualizar: recargando la página…": "Synaptic was just updated: reloading the page…",
 };

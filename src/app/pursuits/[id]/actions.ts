@@ -1728,9 +1728,10 @@ export async function reorganizeFromScratch(pursuitId: string, dumpId: string): 
   }
   const fresh = await prisma.note.findFirst({ where: { pursuitId, sourceDumps: { some: { id: dumpId } }, id: { notIn: old.map((n) => n.id) } }, select: { id: true } });
   if (!fresh) return { error: t("Inténtalo de nuevo") };
+  // Two clicks at once both get here: a note the other one already removed is fine.
   for (const n of old) {
-    if (n._count.sourceDumps <= 1) await prisma.note.delete({ where: { id: n.id } });
-    else await prisma.note.update({ where: { id: n.id }, data: { sourceDumps: { disconnect: { id: dumpId } } } });
+    if (n._count.sourceDumps <= 1) await prisma.note.deleteMany({ where: { id: n.id } });
+    else await prisma.note.update({ where: { id: n.id }, data: { sourceDumps: { disconnect: { id: dumpId } } } }).catch(() => null);
   }
   revalidatePath(`/pursuits/${pursuitId}/dump/${dumpId}`);
   return { error: null };

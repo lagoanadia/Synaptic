@@ -1425,4 +1425,5 @@ export const de: Record<string, string> = {
   "Ampliar": "Vergrößern",
   "Arrastra para cambiar el orden": "Ziehen zum Umordnen",
   "Esta página es demasiado larga para que la IA la organice de una vez: divídela en dos páginas e inténtalo con cada una.": "Diese Seite ist zu lang, um sie auf einmal von der KI ordnen zu lassen: teile sie in zwei Seiten und versuche es mit jeder.",
+  "Synaptic se acaba de actualizar: recargando la página…": "Synaptic wurde gerade aktualisiert: die Seite wird neu geladen…",
 };

@@ -1,5 +1,6 @@
 "use client";
 
+import { isStaleDeploy, reloadForUpdate } from "@/lib/staleDeploy";
 import { useT } from "@/app/LangProvider";
 import Link from "next/link";
 import { BrokenThread, errorButton } from "./BrokenThread";
@@ -39,6 +40,8 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
 
   useEffect(() => {
     console.error(error);
+    // Synaptic was updated while this page was open: just reload it.
+    if (isStaleDeploy(error)) reloadForUpdate();
   }, [error]);
 
   // Re-fetch the page's data, not just re-draw the same failure.

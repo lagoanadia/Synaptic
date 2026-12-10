@@ -1,3 +1,4 @@
+import { StaleDeployReload } from "./StaleDeployReload";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
@@ -74,6 +75,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {theme === "system" && <script dangerouslySetInnerHTML={{ __html: "if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.classList.add('dark')" }} />}
         <LangProvider lang={lang}>
         <RegisterServiceWorker />
+        <StaleDeployReload />
         <PopupHost />
         <CoverDefs />
         {session?.user && user && (
