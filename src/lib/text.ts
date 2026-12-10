@@ -1,3 +1,4 @@
+import { contentFromBrokenJson, unescapeFlat } from "@/lib/organize";
 const LEADING_HEADING = /^#{1,3}\s*(.+)$/;
 const LEADING_MARKER = /^(?:!|-|\d+\.|[a-zA-Z]\.)\s+/;
 
@@ -400,9 +401,15 @@ export const colsWidths = (w: unknown, n: number): number[] | null => {
 };
 const COLS_OPEN_LINE = /^:::columns(?:\s+(\d{1,3}(?::\d{1,3})+))?$/;
 
-export function parseNoteBlocks(content: string): NoteBlock[] {
+export function parseNoteBlocks(raw: string): NoteBlock[] {
+  // A note saved as the AI's raw answer, all on one line with "\n" written
+  // out (an answer cut short): read it with its real line breaks.
+  let content = raw ?? "";
+  if (content.includes("\\n")) {
+    content = (/^\s*\{\s*"content"/.test(content) ? contentFromBrokenJson(content) : null) ?? unescapeFlat(content);
+  }
   // Columns first: the text around them and inside each one is parsed alone.
-  const lines = (content ?? "").split("\n");
+  const lines = content.split("\n");
   const open = lines.findIndex((l) => COLS_OPEN_LINE.test(l.trim()));
   if (open >= 0) {
     const close = lines.findIndex((l, i) => i > open && l.trim() === COLS_CLOSE);
