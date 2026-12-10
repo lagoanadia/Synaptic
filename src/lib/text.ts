@@ -1,4 +1,4 @@
-import { contentFromBrokenJson, unescapeFlat } from "@/lib/organize";
+import { contentFromBrokenJson, unescapeFlat, unescapeLines } from "@/lib/organize";
 const LEADING_HEADING = /^#{1,3}\s*(.+)$/;
 const LEADING_MARKER = /^(?:!|-|\d+\.|[a-zA-Z]\.)\s+/;
 
@@ -406,7 +406,7 @@ export function parseNoteBlocks(raw: string): NoteBlock[] {
   // out (an answer cut short): read it with its real line breaks.
   let content = raw ?? "";
   if (content.includes("\\n")) {
-    content = (/^\s*\{\s*"content"/.test(content) ? contentFromBrokenJson(content) : null) ?? unescapeFlat(content);
+    content = unescapeLines((/^\s*\{\s*"content"/.test(content) ? contentFromBrokenJson(content) : null) ?? unescapeFlat(content));
   }
   // Columns first: the text around them and inside each one is parsed alone.
   const lines = content.split("\n");

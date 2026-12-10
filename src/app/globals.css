@@ -540,3 +540,6 @@ html.dark .shadow-sm { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2p
    (F7) on, it otherwise blinks on every heading and button. */
 body { caret-color: transparent; }
 input, textarea, select, [contenteditable="true"], [contenteditable=""], .ProseMirror { caret-color: auto; }
+
+/* Every button shows the click landed: a quick dim while pressed. */
+button:not(:disabled):active, [role="button"]:active, a.rounded-full:active { opacity: 0.72; transition: opacity 0s; }

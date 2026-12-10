@@ -33,3 +33,12 @@ describe("the note from DI UD6 T1", () => {
     expect(parseNoteBlocks(note).map((b) => b.type)).toEqual(["heading", "paragraph", "codeBlock"]);
   });
 });
+
+describe("written-out breaks inside some lines", () => {
+  it("splits them into real lines, outside code", () => {
+    const saved = "## Dilema\n- Uno\n\n**Pros y contras ampliados**\\n- **Informe con filtros:** única fuente.\\n- **Informes separados:** cada lector.\n<c\nprintf(\"a\\n\");\n>";
+    const blocks = parseNoteBlocks(saved);
+    expect(blocks.map((b) => b.type)).toEqual(["heading", "bulletList", "paragraph", "bulletList", "codeBlock"]);
+    expect((blocks[4] as { code: string }).code).toContain("\\n");
+  });
+});

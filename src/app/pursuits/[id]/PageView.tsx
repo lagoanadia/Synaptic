@@ -472,6 +472,13 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
           ))}
         </nav>
         <div className="relative flex items-center gap-1.5">
+          {/* The AI is working (organizing, cards…): say so, it takes a few seconds. */}
+          {pending && (
+            <span role="status" className="flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent">
+              <span aria-hidden className="block size-3 animate-spin rounded-full border-2 border-current/25 border-t-current" />
+              {t("Trabajando…")}
+            </span>
+          )}
           {note && dump ? (
             <span className="flex rounded-lg bg-white p-0.5 shadow-[0_0_0_1px_rgba(15,15,15,.06),0_2px_6px_rgba(15,15,15,.06)]" role="tablist" aria-label={t("Versión")}>
               {(["organized", "original"] as const).map((v) => (
@@ -485,7 +492,7 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
                   onClick={() => (v === "organized" && stale ? addNew() : setView(v))}
                   className={`relative grid size-7 place-items-center rounded-md ${v === "organized" && stale ? "animate-pulse bg-accent-soft text-accent shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : view === v ? "bg-chip text-ink" : "text-ink-faint hover:text-ink"}`}
                 >
-                  {v === "organized" ? <SparklesIcon /> : <PencilIcon />}
+                  {v === "organized" ? (pending ? <span aria-hidden className="block size-3.5 animate-spin rounded-full border-2 border-current/25 border-t-current" /> : <SparklesIcon />) : <PencilIcon />}
                 </button>
               ))}
               <button
@@ -527,7 +534,7 @@ export function PageView({ pursuit, crumbs, dump, note, slides, terms, stale: st
           ) : (
             dump && (
               <button type="button" disabled={pending} onClick={() => run(() => organizeDumps(pursuit.id, [dump.id]))} title={t("Organizar")} aria-label={t("Organizar")} className={icon}>
-                <SparklesIcon />
+                {pending ? <span aria-hidden className="block size-3.5 animate-spin rounded-full border-2 border-current/25 border-t-current" /> : <SparklesIcon />}
               </button>
             )
           )}
