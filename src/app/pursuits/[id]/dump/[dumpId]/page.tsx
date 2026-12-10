@@ -7,6 +7,10 @@ import { PageView } from "../../PageView";
 import { pageTerms } from "@/lib/blockData";
 import { fillMissingTerms } from "@/lib/autoMap";
 
+// Organizing a long page goes in parts on the AI's free plan (a minute or
+// two): the page's server actions may take that long.
+export const maxDuration = 300;
+
 export default async function DumpPage({ params }: { params: Promise<{ id: string; dumpId: string }> }) {
   const { id, dumpId } = await params;
   const session = await auth();

@@ -15,7 +15,7 @@ import { MemberRole, ProjectCardStatus } from "@/generated/prisma/client";
 import { upsertContentSection } from "@/lib/sections";
 import { splitTitle, withTitle } from "@/lib/text";
 import { buildOrTsQuery } from "@/lib/search";
-import { parseOrganizeResponse } from "@/lib/organize";
+import { parseOrganizeResponse, splitMaterial } from "@/lib/organize";
 import { parseJsonLoosely } from "@/lib/json";
 import { MAX_VISION_IMAGES } from "@/lib/visionLimits";
 import { CARD_STYLE, MAX_CARDS_PER_NOTE } from "@/lib/curateCards";
@@ -332,6 +332,50 @@ export async function deleteBrainDump(pursuitId: string, dumpId: string) {
 }
 
 // Returns { error } instead of throwing: it's called from a button, not a form.
+// A long page on Groq's free plan doesn't fit one request (8,000 tokens a
+// minute, counting the answer). So it's organized in parts — split at its
+// headings, a couple at a time on two models (each has its own allowance),
+// waiting when Groq says so — and the parts are put back together as one
+// note. The student never has to split anything.
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function organizeInParts(material: string, promptTail: (part: string) => string): Promise<{ content: string; tags: string[] } | null> {
+  const parts = splitMaterial(material);
+  const models = [TEXT_MODEL, "openai/gpt-oss-20b"];
+  const system = await languageRule();
+  const one = async (part: string, i: number): Promise<{ content: string; tags: string[] } | null> => {
+    const note = `\n\nThis is part ${i + 1} of ${parts.length} of ONE long page, organized in parts that will be joined in order. Organize ONLY this part, completely. ${
+      i === 0 ? "Start with the page's \"# \" title." : "Do NOT write the page's title again: start straight with this part's own \"## \" headings."
+    }`;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const model = models[(i + attempt) % models.length];
+      try {
+        const c = await groq.chat.completions.create({
+          model,
+          messages: [{ role: "system", content: system }, { role: "user", content: promptTail(part) + note }],
+          response_format: { type: "json_object" },
+          max_completion_tokens: 3800,
+        });
+        const text = c.choices[0]?.message?.content;
+        if (text) return parseOrganizeResponse(text);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("Organize part failed", i + 1, model, msg.slice(0, 300));
+        // "Please try again in 10.5s": wait that long (the minute's allowance refills).
+        const wait = /try again in ([\d.]+)s/i.exec(msg);
+        await sleep(Math.min(60, wait ? Number(wait[1]) + 1 : 8) * 1000);
+      }
+    }
+    return null;
+  };
+  // Two at a time (one per model), in order.
+  const out: ({ content: string; tags: string[] } | null)[] = [];
+  for (let i = 0; i < parts.length; i += 2) out.push(...(await Promise.all(parts.slice(i, i + 2).map((p, k) => one(p, i + k)))));
+  if (out.some((r) => !r)) return null;
+  const done = out as { content: string; tags: string[] }[];
+  return { content: done.map((r) => r.content.trim()).join("\n\n"), tags: [...new Set(done.flatMap((r) => r.tags))].slice(0, 3) };
+}
+
 export async function organizeDumps(
   pursuitId: string,
   dumpIds?: string[],
@@ -460,10 +504,17 @@ Then suggest 1-3 short lowercase tags — reuse an existing tag if one
 genuinely fits, otherwise propose a new short one. Respond with ONLY a
 JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
 
-  // Too long for the AI's per-minute limit (Groq's free plan): say so.
+  // Too long for the AI's per-minute limit (Groq's free plan): in parts.
   const tooLong = (e: unknown) => /too large|Limit \d+, Requested/i.test(e instanceof Error ? e.message : String(e));
+  const tail = (part: string) => part + prompt.slice(rawMaterial.length);
+  let text: string | undefined;
+  const inParts = async () => {
+    const r = await organizeInParts(rawMaterial, tail);
+    return r ? JSON.stringify(r) : undefined;
+  };
+  if (!hasImages && prompt.length > 14000) text = await inParts();
   let completion;
-  try {
+  if (!text) try {
     completion = await createJsonCompletion({
       // Pictures need the vision model; plain text goes to the text model
       // (a much bigger per-minute allowance on Groq's free plan).
@@ -489,8 +540,10 @@ JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
       max_completion_tokens: 16000,
     });
   } catch (err) {
-    if (tooLong(err) && !hasImages) return { error: t("Esta página es demasiado larga para que la IA la organice de una vez: divídela en dos páginas e inténtalo con cada una.") };
-    if (hasImages) {
+    if (tooLong(err) && !hasImages) {
+      text = await inParts();
+      if (!text) return { error: t("No se ha podido contactar con la IA. Inténtalo en unos minutos.") };
+    } else if (hasImages) {
       // If the vision model fails (Groq retires models without warning), retry with
       // the text model; the image markers still say where pictures were.
       try {
@@ -501,9 +554,9 @@ JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
           max_completion_tokens: 16000,
         });
       } catch (err2) {
-        return {
-          error: tooLong(err2) ? t("Esta página es demasiado larga para que la IA la organice de una vez: divídela en dos páginas e inténtalo con cada una.") : t("No se ha podido contactar con la IA. Inténtalo en unos minutos."),
-        };
+        // Too long for one go: the text in parts (the pictures stay as markers).
+        text = tooLong(err2) ? await inParts() : undefined;
+        if (!text) return { error: t("No se ha podido contactar con la IA. Inténtalo en unos minutos.") };
       }
     } else {
       // Groq down, its own rate limit, network blip, etc. — none of this
@@ -515,7 +568,7 @@ JSON object, no other text: {"content": "...", "tags": ["...", "..."]}`;
     }
   }
 
-  const text = completion.choices[0]?.message?.content;
+  text ??= completion?.choices[0]?.message?.content ?? undefined;
   if (!text) {
     return { error: t("La IA no ha devuelto una respuesta válida") };
   }

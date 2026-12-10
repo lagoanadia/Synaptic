@@ -42,6 +42,10 @@ import { TaskBoard } from "@/app/projects/TaskBoard";
 import { ChallengeCards } from "./FolderBlockViews";
 import { BudgetBlock, Faces, OptionsBlock, PeopleCount, VotesBanner, type Person } from "./TripBlocks";
 
+// Organizing a long page goes in parts on the AI's free plan (a minute or
+// two): the page's server actions may take that long.
+export const maxDuration = 300;
+
 const CLASSROOM_ERROR_COPY: Record<string, string> = {
   denied: "Conexión con Google Classroom cancelada.",
   "connect-failed": "No se ha podido conectar con Google Classroom. Inténtalo de nuevo.",

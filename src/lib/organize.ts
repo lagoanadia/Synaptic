@@ -76,3 +76,33 @@ export function unescapeLines(text: string): string {
     })
     .join("\n");
 }
+
+// A long page in parts that each fit one AI request: cut at its headings
+// (or sentence ends in a huge paragraph), in order, nothing lost.
+export const PART_CHARS = 6000;
+export function splitMaterial(text: string, max = PART_CHARS): string[] {
+  const lines = text.split("\n");
+  const parts: string[] = [];
+  let cur: string[] = [];
+  let size = 0;
+  const flush = () => {
+    if (cur.join("\n").trim()) parts.push(cur.join("\n"));
+    cur = [];
+    size = 0;
+  };
+  for (const line of lines) {
+    // A heading is a good place to cut once this part has some body.
+    if (size > max * 0.5 && /^#{1,3}\s/.test(line.trim())) flush();
+    if (size + line.length > max && size > 0) flush();
+    // A single huge line (a PDF paragraph): cut it at sentence ends.
+    if (line.length > max) {
+      for (const piece of line.match(new RegExp(`[\\s\\S]{1,${max}}(?:[.!?]\\s|$)`, "g")) ?? [line]) parts.push(piece);
+      continue;
+    }
+    cur.push(line);
+    size += line.length + 1;
+  }
+  flush();
+  return parts;
+}
+
